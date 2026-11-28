@@ -88,6 +88,7 @@ send_security_headers();
             <option value="content">content</option>
             <option value="context">context</option>
             <option value="error">error</option>
+            <option value="experimentationId">experimentationId</option>
             <option value="oldvalue">oldvalue</option>
             <option value="progress">progress</option>
             <option value="score">score</option>
@@ -108,14 +109,8 @@ send_security_headers();
           </label>
         </fieldset>
 
-        <fieldset>
-          <legend>Experiment</legend>
-          <label>ID
-            <input type="text" name="experimentationid">
-          </label>
-        </fieldset>
-
         <fieldset class="inline">
+          <legend>Sort</legend>
           <label>Per page
             <select name="limit">
               <option>25</option>
@@ -136,7 +131,7 @@ send_security_headers();
           <button type="submit" class="primary">Search</button>
           <button type="reset">Clear</button>
         </div>
-        <p class="hint">Experiment and extension filters are applied after the data is received, so a page may contain fewer rows than requested.</p>
+        <p class="hint">Extension filters are applied after the data is received, so a page may contain fewer rows than requested.</p>
       </form>
     </aside>
 
