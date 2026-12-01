@@ -507,10 +507,11 @@ public class LevelGenerator : FSystem {
 		GameObject cell = GameObject.Instantiate<GameObject>(cubeGroundPrefab, LevelGO.transform.position + new Vector3(gridX*3,0,-gridY*3), Quaternion.Euler(0, 0, 0), LevelGO.transform);
 		if (UnityEngine.Random.Range(0f, 1f) > 0.9f)
 		{
-			Material[] mats = cell.GetComponent<MeshRenderer>().materials;
-			mats[0] = groundMaterials[UnityEngine.Random.Range(0, groundMaterials.Length)];
-			cell.GetComponent<MeshRenderer>().materials = mats;
-		}
+            MeshRenderer mr = cell.GetComponent<MeshRenderer>();
+            Material[] mats = mr.sharedMaterials;
+            mats[0] = groundMaterials[Random.Range(0, groundMaterials.Length)];
+            mr.sharedMaterials = mats;
+        }
 		cell.transform.Rotate(Vector3.up, UnityEngine.Random.Range(0, 4) * 90);
 		GameObjectManager.bind(cell);
 	}
@@ -526,9 +527,11 @@ public class LevelGenerator : FSystem {
 			if (UnityEngine.Random.Range(0f, 1f) > 0.9f)
 			{
 				int choice = UnityEngine.Random.Range(0, wallMaterials.Length);
-				Material[] mats = wall.GetComponent<MeshRenderer>().materials;
-				mats[0] = wallMaterials[choice];
-				wall.GetComponent<MeshRenderer>().materials = mats;
+
+                MeshRenderer mr = wall.GetComponent<MeshRenderer>();
+                Material[] mats = mr.sharedMaterials;
+                mats[0] = wallMaterials[choice];
+                mr.sharedMaterials = mats;
 
 				WallMaterials wm = wall.GetComponent<WallMaterials>();
 				wm.sideOpaque = wallMaterials[choice];

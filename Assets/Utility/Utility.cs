@@ -111,10 +111,10 @@ public static class Utility
 		return EventSystem.current.currentSelectedGameObject != null && EventSystem.current.currentSelectedGameObject.GetComponent<TMP_InputField>() != null && EventSystem.current.currentSelectedGameObject.GetComponent<TMP_InputField>().isFocused;
 	}
 
-    private static int requestGeneration = 0;
+    private static int requestTextureGeneration = 0;
     public static IEnumerator GetTextureWebRequest(string uri, Image target)
 	{
-		int myGeneration = ++requestGeneration;
+		int myGeneration = ++requestTextureGeneration;
         // effacer la texture precedente
         ReleaseTexture(target);
 		// Faire la requette pour récupérer la nouvelle
@@ -131,7 +131,7 @@ public static class Utility
 				Texture2D tex2D = DownloadHandlerTexture.GetContent(www);
 				if (tex2D != null)
 				{
-					if (myGeneration != requestGeneration) // Si une requête plus récente est partie entre-temps : on jette cette texture
+					if (myGeneration != requestTextureGeneration) // Si une requête plus récente est partie entre-temps : on jette cette texture
                         UnityEngine.Object.Destroy(tex2D);
                     else // Sinon on l'affiche
                         setTexture(tex2D, target);

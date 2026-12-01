@@ -44,8 +44,9 @@ public class DialogSystem : FSystem
     private RectTransform videoTransform;
     private RectTransform buttonsTransform;
 	private VideoPlayer videoPlayer;
+    private int requestTextureGeneration = 0;
 
-	private Coroutine loadingImg;
+    private Coroutine loadingImg;
     private Coroutine loadingSound;
 
     [DllImport("__Internal")]
@@ -519,7 +520,8 @@ public class DialogSystem : FSystem
     }
 
     private IEnumerator GetTextureWebRequest(Image img, string path)
-	{
+    {
+        int myGeneration = ++requestTextureGeneration;
         // réinitialiser l'image avant de charger la nouvelle
         Utility.ReleaseTexture(img);
         LayoutElement layout = img.GetComponent<LayoutElement>();
@@ -547,17 +549,20 @@ public class DialogSystem : FSystem
 				if (path.ToLower().StartsWith("http") && !path.ToLower().StartsWith("https://spy.lip6.fr"))
 				{
 					byte[] data = www.downloadHandler.data;
-					tex2D = new Texture2D(2, 2); // Taille arbitraire, sera redimensionnée par LoadImage
-					tex2D.LoadImage(data);
+					tex2D = new Texture2D(2, 2, TextureFormat.RGBA32, false); // Taille arbitraire, sera redimensionnée par LoadImage
+					tex2D.LoadImage(data, true);
 				}
 				else
 					tex2D = DownloadHandlerTexture.GetContent(www);
-				img.sprite = Sprite.Create(tex2D, new Rect(0, 0, tex2D.width, tex2D.height), new Vector2(0, 0), 100.0f);
-				// désactiver l'animation de chargement (spinner) pour l'image
-				img.transform.GetChild(0).gameObject.SetActive(false);
-				yield return ForceScrollBarUp();
-			}
-		}
+				if (myGeneration != requestTextureGeneration) // Si une requête plus récente est partie entre-temps : on jette cette texture
+					UnityEngine.Object.Destroy(tex2D);
+				else  // Sinon on l'affiche
+					img.sprite = Sprite.Create(tex2D, new Rect(0, 0, tex2D.width, tex2D.height), new Vector2(0, 0), 100.0f);
+            }
+            // désactiver l'animation de chargement (spinner) pour l'image
+            img.transform.GetChild(0).gameObject.SetActive(false);
+            yield return ForceScrollBarUp();
+        }
 	}
 
 	private IEnumerator GetAudioWebRequest(AudioSource audio, string path)

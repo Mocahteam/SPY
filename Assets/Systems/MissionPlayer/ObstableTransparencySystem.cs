@@ -71,84 +71,58 @@ public class ObstableTransparencySystem : FSystem
     private void MakeWallTransparent(Renderer wallRenderer)
     {
         if (currentTransparentWalls.Contains(wallRenderer)) return;
-
         currentTransparentWalls.Add(wallRenderer);
-
-        // Démarrer la coroutine de fondu
-        WallMaterials wm = wallRenderer.GetComponent<WallMaterials>();
-        wm.StopAllCoroutines();
-        wm.StartCoroutine(FadeToTransparent(wallRenderer));
+        StartFade(wallRenderer, toTransparent: true);
     }
 
     private void RestoreWallOpacity(Renderer wallRenderer)
     {
         if (!currentTransparentWalls.Contains(wallRenderer)) return;
-
         currentTransparentWalls.Remove(wallRenderer);
+        StartFade(wallRenderer, toTransparent: false);
+    }
 
-        // Démarrer la coroutine de restauration
+    private void StartFade(Renderer wallRenderer, bool toTransparent)
+    {
         WallMaterials wm = wallRenderer.GetComponent<WallMaterials>();
-        wm.StopAllCoroutines();
-        wm.StartCoroutine(FadeToOpaque(wallRenderer));
+        if (wm == null) return;
+
+        // Interruption ciblée de l'éventuel fondu en cours. 
+        if (wm.runningFade != null)
+            wm.StopCoroutine(wm.runningFade);
+
+        wm.runningFade = wm.StartCoroutine(Fade(wallRenderer, wm, toTransparent));
     }
 
-    private System.Collections.IEnumerator FadeToTransparent(Renderer wallRenderer)
+    private System.Collections.IEnumerator Fade(Renderer wallRenderer, WallMaterials wm, bool toTransparent)
     {
-        // Get source materials
-        WallMaterials srcMat = wallRenderer.GetComponent<WallMaterials>();
-        // Copy Fade materials
-        Material topFadeMat = new Material(srcMat.topBottomFade);
-        Material sideFadeMat = new Material(srcMat.sideFade);
+        Material[] fade = wm.GetFadeInstances();
 
-        // switch on material that support fading
-        wallRenderer.materials = new Material[] { sideFadeMat, topFadeMat };
+        // sharedMaterials plutôt que materials : on gère nous-mêmes les
+        // instances, on ne veut pas qu'Unity en clone d'autres dans notre dos.
+        wallRenderer.sharedMaterials = fade;
 
-        // set color not transparent
-        for (int i = 0; i < wallRenderer.materials.Length; i++)
-            wallRenderer.materials[i].color = new Color(1f, 1f, 1f, 1f);
+        // On repart de l'alpha réellement affiché, et non d'une valeur fixe.
+        // Un fondu interrompu à mi-course reprend donc là où il en était,
+        // au lieu de produire le saut visuel de la version précédente.
+        float alpha = fade[0].color.a;
+        float target = toTransparent ? 1f - alphaRatio : 1f;
+        float step = fadeSpeed * alphaRatio;   // même vitesse qu'avant
 
-        // fade colors
-        float timer = 0f;
-        while (timer < 1f)
+        while (alpha != target)
         {
-            timer += Time.deltaTime * fadeSpeed;
-            for (int i = 0; i < wallRenderer.materials.Length; i++)
-                wallRenderer.materials[i].color = new Color(1f, 1f, 1f, 1f - alphaRatio * timer);
+            alpha = Mathf.MoveTowards(alpha, target, Time.deltaTime * step);
+            Color c = new Color(1f, 1f, 1f, alpha);
+            for (int i = 0; i < fade.Length; i++)
+                fade[i].color = c;
             yield return null;
         }
 
-        // be sure transparent color is now applied
-        for (int i = 0; i < wallRenderer.materials.Length; i++)
-            wallRenderer.materials[i].color = new Color(1f, 1f, 1f, 1f - alphaRatio);
-    }
+        // Une fois totalement opaque, on rebascule sur les matériaux sources :
+        // shader opaque, donc moins coûteux à rendre que le shader fade.
+        if (!toTransparent)
+            wallRenderer.sharedMaterials = wm.GetOpaqueSources();
 
-    private System.Collections.IEnumerator FadeToOpaque(Renderer wallRenderer)
-    {
-        // Get source materials
-        WallMaterials srcMat = wallRenderer.GetComponent<WallMaterials>();
-        
-        // Copy Fade materials
-        Material topFadeMat = new Material(srcMat.topBottomFade);
-        Material sideFadeMat = new Material(srcMat.sideFade);
-
-        // switch on material that support fading
-        wallRenderer.materials = new Material[] { sideFadeMat, topFadeMat };
-
-        // Be sure to start on transparent color
-        for (int i = 0; i < wallRenderer.materials.Length; i++)
-            wallRenderer.materials[i].color = new Color(1f, 1f, 1f, 1f - alphaRatio);
-
-        // fade colors
-        float timer = 1f;
-        while (timer > 0f)
-        {
-            timer -= Time.deltaTime * fadeSpeed;
-            for (int i = 0; i < wallRenderer.materials.Length; i++)
-                wallRenderer.materials[i].color = new Color(1f, 1f, 1f, 1f - alphaRatio * timer);
-            yield return null;
-        }
-
-        // Etre sur que le materiau est opaque en affectant la source opaque
-        wallRenderer.materials = new Material[] { srcMat.sideOpaque, srcMat.topBottomOpaque };
+        wm.runningFade = null;
     }
 }
