@@ -32,6 +32,7 @@ public class TitleScreenSystem : FSystem {
 	public CurrentSettingsValues currentSettingsValues;
 	public Transform profilPanel;
 	public GameObject newAvatarPanel;
+	public Image miniView;
 
 	private Transform gameList;
 	private Transform gameDetails;
@@ -42,7 +43,7 @@ public class TitleScreenSystem : FSystem {
 
 	private UnityAction localCallback;
 
-	[DllImport("__Internal")]
+    [DllImport("__Internal")]
 	private static extern void ShowHtmlLoadMissions(); // call javascript
 
 	// L'instance
@@ -207,7 +208,8 @@ public class TitleScreenSystem : FSystem {
 
 	private void RemoveAllOldTiles()
     {
-		for (int i = gameList.childCount-1; i >= 0; i--)
+        Utility.ReleaseTexture(miniView);
+        for (int i = gameList.childCount-1; i >= 0; i--)
 		{
 			GameObject child = gameList.GetChild(i).gameObject;
 			GameObjectManager.unbind(child);
@@ -448,7 +450,6 @@ public class TitleScreenSystem : FSystem {
 
         detailsTitle.text = Utility.GetLocalizedString("MissionLocked"); // default show "Mission locked"
 		GameObject gameDescription = gameDetails.Find("Scroll View").gameObject;
-		Image miniView = gameDetails.Find("MiniView").GetComponent<Image>();
 
 		TMP_Text descDetails = gameDescription.GetComponentInChildren<TMP_Text>(true);
         // If the keys refer a scenario without a mission defined => show scenario data
@@ -456,7 +457,7 @@ public class TitleScreenSystem : FSystem {
 		{
 			detailsTitle.text = Utility.extractLocale(gameData.scenarios[keys.scenarioKey].name);
             descDetails.text = Utility.extractLocale(gameData.scenarios[keys.scenarioKey].description);
-			miniView.gameObject.SetActive(false);
+			Utility.ReleaseTexture(miniView);
             gameDescription.SetActive(true);
         }
 		// If the keys refer a scenario and a mission => show mission data
@@ -464,7 +465,7 @@ public class TitleScreenSystem : FSystem {
         {
 			detailsTitle.text = Utility.extractLocale(gameData.scenarios[keys.scenarioKey].levels[keys.missionNumber].missionName);
             descDetails.text = "";
-			miniView.gameObject.SetActive(true);
+			Utility.ReleaseTexture(miniView);
             gameDescription.SetActive(true);
             // try to load mini view
             MainLoop.instance.StartCoroutine(Utility.GetTextureWebRequest(gameData.scenarios[keys.scenarioKey].levels[keys.missionNumber].filePath.Replace(".xml", currentSettingsValues.values.currentLanguage == 1 ? "_en.png" : ".png"), miniView));
@@ -473,7 +474,7 @@ public class TitleScreenSystem : FSystem {
         else
 		{
 			gameDescription.SetActive(false);
-			miniView.gameObject.SetActive(false);
+			Utility.ReleaseTexture(miniView);
 		}
 
 		// Show skills
@@ -517,7 +518,10 @@ public class TitleScreenSystem : FSystem {
 	public void LaunchLevel(GameKeys gk)
 	{
 		if (!isTileListDragged)
-			LaunchLevel(gk.scenarioKey, gk.missionNumber);
+        {
+            Utility.ReleaseTexture(miniView);
+            LaunchLevel(gk.scenarioKey, gk.missionNumber);
+		}
 	}
 
 	public void LaunchLevel(string scenarioKey, int missionNumber) {

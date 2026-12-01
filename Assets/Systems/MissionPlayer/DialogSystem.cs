@@ -250,15 +250,15 @@ public class DialogSystem : FSystem
             imageGO.SetActive(true);
 			string localeDependent = Utility.extractLocale(dialog.img);
 			if (localeDependent.ToLower().StartsWith("http"))
-				loadingImg = MainLoop.instance.StartCoroutine(GetTextureWebRequest(imageGO.GetComponent<Image>(), localeDependent, dialog));
+				loadingImg = MainLoop.instance.StartCoroutine(GetTextureWebRequest(imageGO.GetComponent<Image>(), localeDependent));
 			else
 			{
 				if (Application.platform == RuntimePlatform.WebGLPlayer) { 
 					Uri uri = new Uri(gameData.scenarios[gameData.selectedScenario].levels[gameData.levelToLoad].filePath);
-					loadingImg = MainLoop.instance.StartCoroutine(GetTextureWebRequest(imageGO.GetComponent<Image>(), uri.AbsoluteUri.Remove(uri.AbsoluteUri.Length - uri.Segments[uri.Segments.Length - 1].Length) + "Images/" + localeDependent, dialog));
+					loadingImg = MainLoop.instance.StartCoroutine(GetTextureWebRequest(imageGO.GetComponent<Image>(), uri.AbsoluteUri.Remove(uri.AbsoluteUri.Length - uri.Segments[uri.Segments.Length - 1].Length) + "Images/" + localeDependent));
 				}
 				else
-					loadingImg = MainLoop.instance.StartCoroutine(GetTextureWebRequest(imageGO.GetComponent<Image>(), Path.GetDirectoryName(gameData.scenarios[gameData.selectedScenario].levels[gameData.levelToLoad].filePath) + "/Images/" + localeDependent, dialog));
+					loadingImg = MainLoop.instance.StartCoroutine(GetTextureWebRequest(imageGO.GetComponent<Image>(), Path.GetDirectoryName(gameData.scenarios[gameData.selectedScenario].levels[gameData.levelToLoad].filePath) + "/Images/" + localeDependent));
 			}
 			dialogReturn += (dialogReturn != "" ? "\n" : "") + localeDependent;
 		}
@@ -474,6 +474,8 @@ public class DialogSystem : FSystem
 			StopCinematic();
 		}
 
+		// Detruire la texture (important pour éviter la fuite de donnée en WebGL)
+		Utility.ReleaseTexture(imgTransform.GetComponent<Image>());
 
         GameObjectManager.addComponent<ActionPerformedForLRS>(LevelGO, new
 		{
@@ -516,68 +518,68 @@ public class DialogSystem : FSystem
         yield return ForceScrollBarUp();
     }
 
-    private IEnumerator GetTextureWebRequest(Image img, string path, Dialog dialog)
+    private IEnumerator GetTextureWebRequest(Image img, string path)
 	{
         // réinitialiser l'image avant de charger la nouvelle
-        img.sprite = null;
+        Utility.ReleaseTexture(img);
         LayoutElement layout = img.GetComponent<LayoutElement>();
 		layout.preferredHeight = 130;
         layout.preferredWidth = 130;
 
         // activer l'animation de chargement (spinner) pour l'image
         img.transform.GetChild(0).gameObject.SetActive(true);
-        UnityWebRequest www;
+        
 		// On passe par notre proxy pour charger une image commençant par http sauf si elle est chez nous (spy.lip6.fr)
-        if (path.ToLower().StartsWith("http") && !path.ToLower().StartsWith("https://spy.lip6.fr"))
-            www = UnityWebRequest.Get("https://spy.lip6.fr/ServerREST_LIP6/index_new_v2.php?file=" + HttpUtility.UrlEncode(path));
-        else
-            www = UnityWebRequestTexture.GetTexture(path);
-        yield return www.SendWebRequest();
+		using (UnityWebRequest www = path.ToLower().StartsWith("http") && !path.ToLower().StartsWith("https://spy.lip6.fr")
+            ? UnityWebRequest.Get("https://spy.lip6.fr/ServerREST_LIP6/index_new_v2.php?file=" + HttpUtility.UrlEncode(path))
+			: UnityWebRequestTexture.GetTexture(path))
+		{
+			yield return www.SendWebRequest();
 
-		if (www.result != UnityWebRequest.Result.Success)
-		{
-			Debug.Log(path + " " + www.error);
-			yield return new WaitForSeconds(0.5f);
-		}
-		else
-		{
-			Texture2D tex2D;
-            if (path.ToLower().StartsWith("http") && !path.ToLower().StartsWith("https://spy.lip6.fr")) { 
-                byte[] data = www.downloadHandler.data;
-				tex2D = new Texture2D(2, 2); // Taille arbitraire, sera redimensionnée par LoadImage
-                tex2D.LoadImage(data);
-            }
+			if (www.result != UnityWebRequest.Result.Success)
+			{
+				Debug.Log(path + " " + www.error);
+				yield return new WaitForSeconds(0.5f);
+			}
 			else
-                tex2D = ((DownloadHandlerTexture)www.downloadHandler).texture;
-			img.sprite = Sprite.Create(tex2D, new Rect(0, 0, tex2D.width, tex2D.height), new Vector2(0, 0), 100.0f);
-            // désactiver l'animation de chargement (spinner) pour l'image
-            img.transform.GetChild(0).gameObject.SetActive(false);
-            yield return ForceScrollBarUp();
-        }
+			{
+				Texture2D tex2D;
+				if (path.ToLower().StartsWith("http") && !path.ToLower().StartsWith("https://spy.lip6.fr"))
+				{
+					byte[] data = www.downloadHandler.data;
+					tex2D = new Texture2D(2, 2); // Taille arbitraire, sera redimensionnée par LoadImage
+					tex2D.LoadImage(data);
+				}
+				else
+					tex2D = DownloadHandlerTexture.GetContent(www);
+				img.sprite = Sprite.Create(tex2D, new Rect(0, 0, tex2D.width, tex2D.height), new Vector2(0, 0), 100.0f);
+				// désactiver l'animation de chargement (spinner) pour l'image
+				img.transform.GetChild(0).gameObject.SetActive(false);
+				yield return ForceScrollBarUp();
+			}
+		}
 	}
 
 	private IEnumerator GetAudioWebRequest(AudioSource audio, string path)
 	{
-        UnityWebRequest www;
-        // On passe par notre proxy pour charger un son commençant par http sauf s'il est chez nous (spy.lip6.fr)
-        if (path.ToLower().StartsWith("http") && !path.ToLower().StartsWith("https://spy.lip6.fr"))
-        {
-			string url = "https://spy.lip6.fr/ServerREST_LIP6/index_new_v2.php?file=" + HttpUtility.UrlEncode(path);
-			www = UnityWebRequest.Get(url);
-            www.downloadHandler = new DownloadHandlerAudioClip(url, AudioType.MPEG);
-        }
-		else
-			www = UnityWebRequestMultimedia.GetAudioClip(path, AudioType.MPEG);
-        yield return www.SendWebRequest();
+		// On passe par notre proxy pour charger un son commençant par http sauf s'il est chez nous (spy.lip6.fr)
+		using (UnityWebRequest www = (path.ToLower().StartsWith("http") && !path.ToLower().StartsWith("https://spy.lip6.fr"))
+			? UnityWebRequest.Get("https://spy.lip6.fr/ServerREST_LIP6/index_new_v2.php?file=" + HttpUtility.UrlEncode(path))
+			: UnityWebRequestMultimedia.GetAudioClip(path, AudioType.MPEG))
+		{
+            yield return www.SendWebRequest();
 
-		if (www.result != UnityWebRequest.Result.Success)
-		{
-			Debug.Log(path + " " + www.error);
-			yield return new WaitForSeconds(0.5f);
-		}
-		else
-		{
-			audio.PlayOneShot(DownloadHandlerAudioClip.GetContent(www));
+            if (www.result != UnityWebRequest.Result.Success)
+            {
+                Debug.Log(path + " " + www.error);
+                yield return new WaitForSeconds(0.5f);
+            }
+            else
+            {
+				AudioClip clip = DownloadHandlerAudioClip.GetContent(www);
+				if (clip != null)
+					audio.PlayOneShot(clip);
+            }
         }
 	}
 

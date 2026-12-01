@@ -348,7 +348,7 @@
   
 	<!--
 		decoration (optional) enables to display a decoration on the map grid. It contains four attributes:
-			name (mandatory):  the path of the decoration to load. The root directory is Assets/Resources/Prefabs/
+			name (mandatory):  the name of the decoration to load. Available names ["Book Rack", "Coffee Table", "Desk", "Lamp", "Round Table", "Single Frame chair", "Triangle Chair"]
 			posX (mandatory): the X position of the decoration on the map grid
 			posY (mandatory): the Y position of the decoration on the map grid
 			direction (mandatory): the orientation of the decoration:
@@ -357,10 +357,10 @@
 				2 -> East
 				3 -> West
 	-->
-  <decoration name="Modern Furniture/Prefabs/Book Rack" posY="2" posX="5" direction="0" /> 
-  <decoration name="Modern Furniture/Prefabs/Book Rack" posY="2" posX="6" direction="0" /> 
-  <decoration name="Modern Furniture/Prefabs/Coffee Table" posY="3" posX="7" direction="2" /> 
-  <decoration name="Modern Furniture/Prefabs/Triangle Chair" posY="3" posX="6" direction="2" /> 
+  <decoration name="Book Rack" posY="2" posX="5" direction="0" /> 
+  <decoration name="Book Rack" posY="2" posX="6" direction="0" /> 
+  <decoration name="Coffee Table" posY="3" posX="7" direction="2" /> 
+  <decoration name="Triangle Chair" posY="3" posX="6" direction="2" /> 
   
 	<!--
 		score (optional) enables to define minimal score to display two or three stars. If the player reach the end of the level he always wins one star. It contains two attributes:

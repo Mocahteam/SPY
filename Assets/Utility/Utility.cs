@@ -111,57 +111,71 @@ public static class Utility
 		return EventSystem.current.currentSelectedGameObject != null && EventSystem.current.currentSelectedGameObject.GetComponent<TMP_InputField>() != null && EventSystem.current.currentSelectedGameObject.GetComponent<TMP_InputField>().isFocused;
 	}
 
-	public static IEnumerator GetTextureWebRequest(string miniViewUri, Image target)
+    private static int requestGeneration = 0;
+    public static IEnumerator GetTextureWebRequest(string uri, Image target)
 	{
-		// effacer la texture precedente
-		setTexture(null, target);
+		int myGeneration = ++requestGeneration;
+        // effacer la texture precedente
+        ReleaseTexture(target);
 		// Faire la requette pour récupérer la nouvelle
-		UnityWebRequest www = UnityWebRequestTexture.GetTexture(miniViewUri);
-		yield return www.SendWebRequest();
+		using (UnityWebRequest www = UnityWebRequestTexture.GetTexture(uri, true))
+		{
+			yield return www.SendWebRequest();
 
-		if (www.result != UnityWebRequest.Result.Success)
-		{
-			Debug.Log(miniViewUri+" "+www.error);
-			setTexture(null, target);
-		}
-		else
-		{
-			Texture2D tex2D = ((DownloadHandlerTexture)www.downloadHandler).texture;
-			setTexture(tex2D, target);
+			if (www.result != UnityWebRequest.Result.Success)
+			{
+				Debug.Log(uri + " " + www.error);
+            }
+			else
+			{
+				Texture2D tex2D = DownloadHandlerTexture.GetContent(www);
+				if (tex2D != null)
+				{
+					if (myGeneration != requestGeneration) // Si une requête plus récente est partie entre-temps : on jette cette texture
+                        UnityEngine.Object.Destroy(tex2D);
+                    else // Sinon on l'affiche
+                        setTexture(tex2D, target);
+				}
+			}
 		}
 	}
 
 	private static void setTexture(Texture2D tex2D, Image target)
 	{
-		if (tex2D != null)
-		{
-			int width = tex2D.width;
-			int height = tex2D.height;
-			RectTransform targetTransform = target.transform as RectTransform;
-			if (targetTransform.rect.width != 0 && targetTransform.rect.width < width)
-            {
-				width = (int)targetTransform.rect.width;
-				height = width * tex2D.height / tex2D.width;
-			}
-			if (targetTransform.rect.height != 0 && targetTransform.rect.height < height)
-			{
-				height = (int)targetTransform.rect.height;
-				width = height * tex2D.width / tex2D.height;
-			}
-
-			target.gameObject.SetActive(true);
-			target.sprite = Sprite.Create(tex2D, new Rect(0, 0, tex2D.width, tex2D.height), new Vector2(0, 0), 100.0f);
-			// On ajoute un LayoutElement que s'il n'y en a pas, sinon on laisse la config telle qu'elle a été configurée dans l'éditeur
-			LayoutElement layout = target.GetComponent<LayoutElement>();
-			if (layout == null)
-				GameObjectManager.addComponent<LayoutElement>(target.gameObject, new { preferredWidth = width, preferredHeight = height});
-			target.preserveAspect = true;
+		int width = tex2D.width;
+		int height = tex2D.height;
+		RectTransform targetTransform = target.transform as RectTransform;
+		if (targetTransform.rect.width != 0 && targetTransform.rect.width < width)
+        {
+			width = (int)targetTransform.rect.width;
+			height = width * tex2D.height / tex2D.width;
 		}
-		else
-			target.gameObject.SetActive(false);
-	}
+		if (targetTransform.rect.height != 0 && targetTransform.rect.height < height)
+		{
+			height = (int)targetTransform.rect.height;
+			width = height * tex2D.width / tex2D.height;
+		}
 
-	public static string GetLocalizedString(string key)
+		target.gameObject.SetActive(true);
+		target.sprite = Sprite.Create(tex2D, new Rect(0, 0, tex2D.width, tex2D.height), new Vector2(0, 0), 100.0f);
+		// On ajoute un LayoutElement que s'il n'y en a pas, sinon on laisse la config telle qu'elle a été configurée dans l'éditeur
+		LayoutElement layout = target.GetComponent<LayoutElement>();
+		if (layout == null)
+			GameObjectManager.addComponent<LayoutElement>(target.gameObject, new { preferredWidth = width, preferredHeight = height});
+		target.preserveAspect = true;
+	}
+    public static void ReleaseTexture(Image target)
+    {
+        target.gameObject.SetActive(false);
+        Sprite old = target.sprite;
+        target.sprite = null;
+        if (old == null) return;
+        Texture2D tex = old.texture;
+        UnityEngine.Object.Destroy(old);                 // le sprite d'abord
+        if (tex != null) UnityEngine.Object.Destroy(tex);
+    }
+
+    public static string GetLocalizedString(string key)
 	{
 		return LocalizationSettings.StringDatabase.GetLocalizedString("StringLocalization", key);
     }

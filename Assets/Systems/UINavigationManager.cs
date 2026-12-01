@@ -227,24 +227,6 @@ public class UINavigationManager : FSystem
 		}
         // ---- end ----
 
-        // En tactile un bouton peut ne pas recevoir de onExit, dans ce cas, le bouton est toujours considéré comme le bouton actif et si on clique ailleurs l'évènement est envoyé à ce GameObject au lieu du nouveau. Pour contrer ça, si une nouvelle phase de touch commence (Began) et que l'objet actif n'est pas celui sous le doigt, on déselectionne l'objet
-        ReadOnlyArray<Touch> activeTouches = Touch.activeTouches;
-		for (int i = 0; i < activeTouches.Count; i++)
-		{
-			if (activeTouches[i].phase == TouchPhase.Began)
-			{
-				int fingerId = activeTouches[i].finger.index;
-				if (EventSystem.current.currentSelectedGameObject != null)
-				{
-					if (!EventSystem.current.IsPointerOverGameObject(fingerId))
-					{
-						EventSystem.current.SetSelectedGameObject(null);
-						selected = null;
-					}
-				}
-			}
-		}
-
 		lastSelected = selected;
     }
 

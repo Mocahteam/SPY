@@ -281,8 +281,8 @@ public class EditorGridSystem : FSystem
 						FloorObject newObj = SetTile(position.x, position.y, Cell.Decoration, orientation);
 						if (newObj != null)
 						{
-							string decoPath = child.Attributes.GetNamedItem("name").Value;
-							((DecorationObject)newObj).path = decoPath;
+							string decoName = child.Attributes.GetNamedItem("name").Value;
+							((DecorationObject)newObj).name = decoName;
 						}
 					}
 					catch
@@ -481,11 +481,11 @@ public class FloorObject
 
 public class DecorationObject : FloorObject
 {
-	public string path;
+	public string name;
 
-	public DecorationObject(string path, Direction.Dir orientation, int line, int col, int layer) : base(Cell.Decoration, orientation, line, col, layer)
+	public DecorationObject(string name, Direction.Dir orientation, int line, int col, int layer) : base(Cell.Decoration, orientation, line, col, layer)
 	{
-		this.path = path;
+		this.name = name;
 	}
 }
 

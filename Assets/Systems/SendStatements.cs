@@ -116,11 +116,12 @@ public class SendStatements : FSystem {
         highScore = highScore == "null" ? "{}" : highScore;
         unlockedAvatars = unlockedAvatars == "null" ? "[]" : unlockedAvatars;
         //Debug.Log("{\"idSession\":\"" + idSession + "\",\"birthYear\":\"" + year + "\",\"isTeacher\":" + (isTeacher ? 1 : 0) + ",\"progression\":" + progression + ",\"highScore\":" + highScore + ",\"currentScenario\":\"" + currentScenario + "\",\"levelToContinue\":" + levelToContinue + ",\"settings\":" + settings + ",\"unlockedAvatars\":" + unlockedAvatars + ",\"avatarSelected\":" + avatarSelected + "}");
-        UnityWebRequest www = UnityWebRequest.PostWwwForm("https://spy.lip6.fr/ServerREST_LIP6/index_new_v2.php", "{\"idSession\":\"" + idSession + "\",\"birthYear\":\"" + year + "\",\"isTeacher\":"+(isTeacher ? 1 : 0)+",\"progression\":" + progression + ",\"highScore\":" + highScore + ",\"currentScenario\":\"" + currentScenario + "\",\"levelToContinue\":" + levelToContinue + ",\"settings\":"+settings+",\"unlockedAvatars\":"+unlockedAvatars+",\"avatarSelected\":"+avatarSelected+"}");
+        using (UnityWebRequest www = UnityWebRequest.PostWwwForm("https://spy.lip6.fr/ServerREST_LIP6/index_new_v2.php", "{\"idSession\":\"" + idSession + "\",\"birthYear\":\"" + year + "\",\"isTeacher\":" + (isTeacher ? 1 : 0) + ",\"progression\":" + progression + ",\"highScore\":" + highScore + ",\"currentScenario\":\"" + currentScenario + "\",\"levelToContinue\":" + levelToContinue + ",\"settings\":" + settings + ",\"unlockedAvatars\":" + unlockedAvatars + ",\"avatarSelected\":" + avatarSelected + "}"))
+        {
+            yield return www.SendWebRequest();
 
-        yield return www.SendWebRequest();
-
-        if (www.result != UnityWebRequest.Result.Success)
-            Debug.LogWarning(www.error + " "+ www.downloadHandler.text);
+            if (www.result != UnityWebRequest.Result.Success)
+                Debug.LogWarning(www.error + " " + www.downloadHandler.text);
+        }
     }
 }

@@ -4399,6 +4399,7 @@ GameObject:
   - component: {fileID: 361349222}
   - component: {fileID: 361349231}
   - component: {fileID: 361349220}
+  - component: {fileID: 361349264}
   - component: {fileID: 361349238}
   - component: {fileID: 361349239}
   - component: {fileID: 361349236}
@@ -4517,27 +4518,13 @@ MonoBehaviour:
   - {fileID: 2100000, guid: 555b0854b033b9d44944ced2bf13b010, type: 2}
   - {fileID: 2100000, guid: a90847ec88d3d394682878f98a0815c0, type: 2}
   - {fileID: 2100000, guid: 3a4f50c1a28a1ed4197dd66d7ca6feba, type: 2}
-  skinPrefabs:
-  - {fileID: 5823726797354950846, guid: 6f7658faf3e7bb749aaa90fa6db62fb8, type: 3}
-  - {fileID: 8019827225535369381, guid: dd90bcab93fedb3438cb5ac2936ad712, type: 3}
-  - {fileID: 7809618243991355044, guid: 17b95e905db0d6f49bb232e39c500749, type: 3}
-  dronePrefab: {fileID: 1889490105086536494, guid: 27d817d46cf73f8468ea8a4c2670fcda,
-    type: 3}
   executablePanelPrefab: {fileID: 985497467624145033, guid: d42c745e2345fd4488c7797ccd137438,
-    type: 3}
-  doorPrefab: {fileID: 2214813453397413261, guid: c597200862495be48a0fcaf45e220594,
-    type: 3}
-  activableConsolePrefab: {fileID: 1503570291079590, guid: 297d5153b1cde19478278e5691f77cc7,
-    type: 3}
-  teleporterSpawnPrefab: {fileID: 100000, guid: 60ea8a8ee79fc564294d0a35f8b0ae4a,
-    type: 3}
-  teleporterExitPrefab: {fileID: 100000, guid: 931a75669ffc1214f93c0d969895e8a1, type: 3}
-  coinPrefab: {fileID: 8004794425240735006, guid: cfc7921064f280a449cc3672a808d229,
     type: 3}
   cubeGroundPrefab: {fileID: 4683334404155098945, guid: 1f4bd10575e8520439ce03fde955cbd0,
     type: 3}
   cubeWallPrefab: {fileID: 6061857430448218173, guid: c38542e1d28d522489a9074b62e6f7c3,
     type: 3}
+  argo: {fileID: 361349264}
 --- !u!114 &361349221
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5470,6 +5457,70 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::AutoClickSystem_wrapper
   cs: {fileID: 1873516088}
   tempoUI: {fileID: 896028979}
+--- !u!114 &361349264
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 361349215}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 356f2db2c97e18941b0262860be82617, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AssetReferenceGameObjectWrapper
+  skinPrefabs:
+  - m_AssetGUID: 6f7658faf3e7bb749aaa90fa6db62fb8
+    m_SubObjectName: 
+    m_SubObjectType: 
+    m_SubObjectGUID: 
+    m_EditorAssetChanged: 0
+  - m_AssetGUID: dd90bcab93fedb3438cb5ac2936ad712
+    m_SubObjectName: 
+    m_SubObjectType: 
+    m_SubObjectGUID: 
+    m_EditorAssetChanged: 0
+  - m_AssetGUID: 17b95e905db0d6f49bb232e39c500749
+    m_SubObjectName: 
+    m_SubObjectType: 
+    m_SubObjectGUID: 
+    m_EditorAssetChanged: 0
+  dronePrefab:
+    m_AssetGUID: 27d817d46cf73f8468ea8a4c2670fcda
+    m_SubObjectName: 
+    m_SubObjectType: 
+    m_SubObjectGUID: 
+    m_EditorAssetChanged: 0
+  doorPrefab:
+    m_AssetGUID: c597200862495be48a0fcaf45e220594
+    m_SubObjectName: 
+    m_SubObjectType: 
+    m_SubObjectGUID: 
+    m_EditorAssetChanged: 0
+  activableConsolePrefab:
+    m_AssetGUID: 297d5153b1cde19478278e5691f77cc7
+    m_SubObjectName: 
+    m_SubObjectType: 
+    m_SubObjectGUID: 
+    m_EditorAssetChanged: 0
+  teleporterSpawnPrefab:
+    m_AssetGUID: 60ea8a8ee79fc564294d0a35f8b0ae4a
+    m_SubObjectName: 
+    m_SubObjectType: 
+    m_SubObjectGUID: 
+    m_EditorAssetChanged: 0
+  teleporterExitPrefab:
+    m_AssetGUID: 931a75669ffc1214f93c0d969895e8a1
+    m_SubObjectName: 
+    m_SubObjectType: 
+    m_SubObjectGUID: 
+    m_EditorAssetChanged: 0
+  coinPrefab:
+    m_AssetGUID: cfc7921064f280a449cc3672a808d229
+    m_SubObjectName: 
+    m_SubObjectType: 
+    m_SubObjectGUID: 
+    m_EditorAssetChanged: 0
 --- !u!1 &369729339
 GameObject:
   m_ObjectHideFlags: 0

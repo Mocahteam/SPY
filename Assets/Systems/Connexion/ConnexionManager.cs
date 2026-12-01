@@ -193,31 +193,33 @@ public class ConnexionManager : FSystem
 			DataLevel dl = new DataLevel();
 			if (loadLevelWithURL.StartsWith("http"))
 			{
-				dl.filePath = loadLevelWithURL;
-				UnityWebRequest www;
-				if (loadLevelWithURL.ToLower().StartsWith("https://spy.lip6.fr"))
-					www = UnityWebRequest.Get(loadLevelWithURL);
-				else
-					// On passe par notre proxy pour charger une mission commençant par http qui n'est pas chez nous (spy.lip6.fr)
-					www = UnityWebRequest.Get("https://spy.lip6.fr/ServerREST_LIP6/index_new_v2.php?file=" + HttpUtility.UrlEncode(loadLevelWithURL));
-				yield return www.SendWebRequest();
-				if (www.result == UnityWebRequest.Result.Success)
-				{
-					try
-					{
-						UtilityLobby.LoadLevelOrScenario(gameData, loadLevelWithURL, www.downloadHandler.text);
-					}
-					catch (Exception e)
-					{
-						logs.text = "<color=\"red\">(" + Utility.GetLocalizedString("Fail") + ") " + loadLevelWithURL + " => " + e.Message + "</color>\n" + logs.text;
-						Debug.Log("Parsing error:" + www.downloadHandler.text);
-					}
-				}
-				else
-				{
-					Debug.Log(www.result + " " + www.error);
-				}
-			}
+                dl.filePath = loadLevelWithURL;
+                string url = loadLevelWithURL.ToLower().StartsWith("https://spy.lip6.fr")
+                    ? loadLevelWithURL
+                    // On passe par notre proxy pour charger une mission commençant par http qui n'est pas chez nous (spy.lip6.fr)
+                    : "https://spy.lip6.fr/ServerREST_LIP6/index_new_v2.php?file=" + HttpUtility.UrlEncode(loadLevelWithURL);
+
+                using (UnityWebRequest www = UnityWebRequest.Get(url))
+                {
+                    yield return www.SendWebRequest();
+                    if (www.result == UnityWebRequest.Result.Success)
+                    {
+                        try
+                        {
+                            UtilityLobby.LoadLevelOrScenario(gameData, loadLevelWithURL, www.downloadHandler.text);
+                        }
+                        catch (Exception e)
+                        {
+                            logs.text = "<color=\"red\">(" + Utility.GetLocalizedString("Fail") + ") " + loadLevelWithURL + " => " + e.Message + "</color>\n" + logs.text;
+                            Debug.Log("Parsing error:" + www.downloadHandler.text);
+                        }
+                    }
+                    else
+                    {
+                        Debug.Log(www.result + " " + www.error);
+                    }
+                }
+            }
 			else
 			{
 				dl.filePath = new Uri(Application.persistentDataPath + "/" + loadLevelWithURL).AbsoluteUri;
@@ -266,34 +268,36 @@ public class ConnexionManager : FSystem
         string uri = new Uri(Application.streamingAssetsPath + "/WebGlData/ScenarioList.json").AbsoluteUri;
         while (true)
         {
-            UnityWebRequest www = UnityWebRequest.Get(uri);
-            yield return www.SendWebRequest();
+			using (UnityWebRequest www = UnityWebRequest.Get(uri))
+			{
+				yield return www.SendWebRequest();
 
-			if (www.result != UnityWebRequest.Result.Success)
-			{
-				logs.text = "<color=\"red\">(" + Utility.GetLocalizedString("Fail") + ") " + uri + "</color>\n" + logs.text;
-				Debug.Log("(" + Utility.GetLocalizedString("Fail") + ") " + uri);
-                yield return new WaitForSeconds(1f);
-                if (webGL_fileLoaded < webGL_fileToLoad)
-					logs.text = "<color=\"orange\">(" + Utility.GetLocalizedString("NewAttempt") + ") " + uri + "</color>\n" + logs.text;
-				forceLaunchButton.SetActive(true);
-			}
-			else
-			{
-				webGL_fileLoaded++;
-				logs.text = "<color=\"green\">(" + Utility.GetLocalizedString("Ok") + ") " + uri + "</color>\n" + logs.text;
-				string scenarioJson = www.downloadHandler.text;
-				WebGlScenarioList scenarioListRaw = JsonConvert.DeserializeObject<WebGlScenarioList>(scenarioJson);
-				foreach (WebGlScenario scenarioRaw in scenarioListRaw.scenarios)
+				if (www.result != UnityWebRequest.Result.Success)
 				{
-					gameData.scenarios[scenarioRaw.key] = scenarioRaw;
-					foreach (DataLevel levelPath in scenarioRaw.levels)
-					{
-						levelPath.filePath = new Uri(Application.streamingAssetsPath + "/" + levelPath.filePath).AbsoluteUri;
-					}
+					logs.text = "<color=\"red\">(" + Utility.GetLocalizedString("Fail") + ") " + uri + "</color>\n" + logs.text;
+					Debug.Log("(" + Utility.GetLocalizedString("Fail") + ") " + uri);
+					yield return new WaitForSeconds(1f);
+					if (webGL_fileLoaded < webGL_fileToLoad)
+						logs.text = "<color=\"orange\">(" + Utility.GetLocalizedString("NewAttempt") + ") " + uri + "</color>\n" + logs.text;
+					forceLaunchButton.SetActive(true);
 				}
-				break; // exit the loop
-            }
+				else
+				{
+					webGL_fileLoaded++;
+					logs.text = "<color=\"green\">(" + Utility.GetLocalizedString("Ok") + ") " + uri + "</color>\n" + logs.text;
+					string scenarioJson = www.downloadHandler.text;
+					WebGlScenarioList scenarioListRaw = JsonConvert.DeserializeObject<WebGlScenarioList>(scenarioJson);
+					foreach (WebGlScenario scenarioRaw in scenarioListRaw.scenarios)
+					{
+						gameData.scenarios[scenarioRaw.key] = scenarioRaw;
+						foreach (DataLevel levelPath in scenarioRaw.levels)
+						{
+							levelPath.filePath = new Uri(Application.streamingAssetsPath + "/" + levelPath.filePath).AbsoluteUri;
+						}
+					}
+					break; // exit the loop
+				}
+			}
 		}
     }
 
@@ -302,30 +306,32 @@ public class ConnexionManager : FSystem
         string uri = new Uri(Application.streamingAssetsPath + "/WebGlData/LevelsList.json").AbsoluteUri;
         while (true)
         {
-            UnityWebRequest www = UnityWebRequest.Get(uri);
-            yield return www.SendWebRequest();
+			using (UnityWebRequest www = UnityWebRequest.Get(uri))
+			{
+				yield return www.SendWebRequest();
 
-			if (www.result != UnityWebRequest.Result.Success)
-			{
-				logs.text = "<color=\"red\">(" + Utility.GetLocalizedString("Fail") + ") " + uri + "</color>\n" + logs.text;
-				Debug.Log("(" + Utility.GetLocalizedString("Fail") + ") " + uri);
-				yield return new WaitForSeconds(1f);
-				if (webGL_fileLoaded < webGL_fileToLoad)
-					logs.text = "<color=\"orange\">(" + Utility.GetLocalizedString("NewAttempt") + ") " + uri + "</color>\n" + logs.text;
-				forceLaunchButton.SetActive(true);
+				if (www.result != UnityWebRequest.Result.Success)
+				{
+					logs.text = "<color=\"red\">(" + Utility.GetLocalizedString("Fail") + ") " + uri + "</color>\n" + logs.text;
+					Debug.Log("(" + Utility.GetLocalizedString("Fail") + ") " + uri);
+					yield return new WaitForSeconds(1f);
+					if (webGL_fileLoaded < webGL_fileToLoad)
+						logs.text = "<color=\"orange\">(" + Utility.GetLocalizedString("NewAttempt") + ") " + uri + "</color>\n" + logs.text;
+					forceLaunchButton.SetActive(true);
+				}
+				else
+				{
+					webGL_fileLoaded++;
+					logs.text = "<color=\"green\">(" + Utility.GetLocalizedString("Ok") + ") " + uri + "</color>\n" + logs.text;
+					string levelsJson = www.downloadHandler.text;
+					WebGlScenario levelsListRaw = JsonUtility.FromJson<WebGlScenario>(levelsJson);
+					webGL_fileToLoad += levelsListRaw.levels.Count;
+					// try to load all levels in parallel
+					foreach (DataLevel levelRaw in levelsListRaw.levels)
+						MainLoop.instance.StartCoroutine(GetLevelOrScenario_WebRequest(new Uri(Application.streamingAssetsPath + "/" + levelRaw.filePath).AbsoluteUri));
+					break; // exit the loop
+				}
 			}
-			else
-			{
-				webGL_fileLoaded++;
-				logs.text = "<color=\"green\">(" + Utility.GetLocalizedString("Ok") + ") " + uri + "</color>\n" + logs.text;
-				string levelsJson = www.downloadHandler.text;
-				WebGlScenario levelsListRaw = JsonUtility.FromJson<WebGlScenario>(levelsJson);
-				webGL_fileToLoad += levelsListRaw.levels.Count;
-                // try to load all levels in parallel
-                foreach (DataLevel levelRaw in levelsListRaw.levels)
-					MainLoop.instance.StartCoroutine(GetLevelOrScenario_WebRequest(new Uri(Application.streamingAssetsPath + "/" + levelRaw.filePath).AbsoluteUri));
-				break; // exit the loop
-            }
         }
     }
 
@@ -355,34 +361,36 @@ public class ConnexionManager : FSystem
 	{
 		while (true)
         {
-            UnityWebRequest www = UnityWebRequest.Get(uri);
-            yield return www.SendWebRequest();
+			using (UnityWebRequest www = UnityWebRequest.Get(uri))
+			{
+				yield return www.SendWebRequest();
 
-			if (www.result != UnityWebRequest.Result.Success)
-			{
-				logs.text = "<color=\"red\">(" + Utility.GetLocalizedString("Fail") + ") " + uri + "</color>\n" + logs.text;
-				Debug.Log("(" + Utility.GetLocalizedString("Fail") + ") " + uri);
-				yield return new WaitForSeconds(1f);
-				if (webGL_fileLoaded < webGL_fileToLoad)
-					logs.text = "<color=\"orange\">(" + Utility.GetLocalizedString("NewAttempt") + ") " + uri + "</color>\n" + logs.text;
-				forceLaunchButton.SetActive(true);
+				if (www.result != UnityWebRequest.Result.Success)
+				{
+					logs.text = "<color=\"red\">(" + Utility.GetLocalizedString("Fail") + ") " + uri + "</color>\n" + logs.text;
+					Debug.Log("(" + Utility.GetLocalizedString("Fail") + ") " + uri);
+					yield return new WaitForSeconds(1f);
+					if (webGL_fileLoaded < webGL_fileToLoad)
+						logs.text = "<color=\"orange\">(" + Utility.GetLocalizedString("NewAttempt") + ") " + uri + "</color>\n" + logs.text;
+					forceLaunchButton.SetActive(true);
+				}
+				else
+				{
+					webGL_fileLoaded++;
+					progress.text = Mathf.Floor(((float)webGL_fileLoaded / webGL_fileToLoad) * 100) + "%";
+					logs.text = "<color=\"green\">(" + Utility.GetLocalizedString("Ok") + ") " + uri + "</color>\n" + logs.text;
+					string xmlContent = www.downloadHandler.text;
+					try
+					{
+						UtilityLobby.LoadLevelOrScenario(gameData, uri, xmlContent);
+					}
+					catch (Exception e)
+					{
+						logs.text = "<color=\"red\">(" + Utility.GetLocalizedString("Fail") + ") " + uri + " => " + e.Message + "</color>\n" + logs.text;
+					}
+					break; // exit the loop
+				}
 			}
-			else
-			{
-				webGL_fileLoaded++;
-				progress.text = Mathf.Floor(((float)webGL_fileLoaded / webGL_fileToLoad) * 100) + "%";
-				logs.text = "<color=\"green\">(" + Utility.GetLocalizedString("Ok") + ") " + uri + "</color>\n" + logs.text;
-				string xmlContent = www.downloadHandler.text;
-				try
-				{
-					UtilityLobby.LoadLevelOrScenario(gameData, uri, xmlContent);
-				}
-				catch (Exception e)
-				{
-					logs.text = "<color=\"red\">(" + Utility.GetLocalizedString("Fail") + ") " + uri + " => " + e.Message + "</color>\n" + logs.text;
-				}
-				break; // exit the loop
-            }
 		}
 	}
 
@@ -390,32 +398,34 @@ public class ConnexionManager : FSystem
 	{
 		while (true)
         {
-            UnityWebRequest www = UnityWebRequest.Get(referentialsPath);
-            yield return www.SendWebRequest();
+			using (UnityWebRequest www = UnityWebRequest.Get(referentialsPath))
+			{
+				yield return www.SendWebRequest();
 
-			if (www.result != UnityWebRequest.Result.Success)
-			{
-				logs.text = "<color=\"red\">(" + Utility.GetLocalizedString("Fail") + ") " + referentialsPath + "</color>\n" + logs.text;
-				Debug.Log("(" + Utility.GetLocalizedString("Fail") + ") " + referentialsPath);
-				yield return new WaitForSeconds(1f);
-				if (webGL_fileLoaded < webGL_fileToLoad)
-					logs.text = "<color=\"orange\">(" + Utility.GetLocalizedString("NewAttempt") + ") " + referentialsPath + "</color>\n" + logs.text;
-				forceLaunchButton.SetActive(true);
-			}
-			else
-			{
-				webGL_fileLoaded++;
-				logs.text = "<color=\"green\">(" + Utility.GetLocalizedString("Ok") + ") " + referentialsPath + "</color>\n" + logs.text;
-				try
+				if (www.result != UnityWebRequest.Result.Success)
 				{
-					gameData.rawReferentials = JsonUtility.FromJson<RawListReferential>(www.downloadHandler.text);
-				}
-				catch (Exception e)
-				{
-					logs.text = "<color=\"red\">(" + Utility.GetLocalizedString("Fail") + ") " + referentialsPath + " => " + Utility.getFormatedText(Utility.GetLocalizedString("RepositoryListBroken"), e.Message) + "</color>\n" + logs.text;
+					logs.text = "<color=\"red\">(" + Utility.GetLocalizedString("Fail") + ") " + referentialsPath + "</color>\n" + logs.text;
 					Debug.Log("(" + Utility.GetLocalizedString("Fail") + ") " + referentialsPath);
+					yield return new WaitForSeconds(1f);
+					if (webGL_fileLoaded < webGL_fileToLoad)
+						logs.text = "<color=\"orange\">(" + Utility.GetLocalizedString("NewAttempt") + ") " + referentialsPath + "</color>\n" + logs.text;
+					forceLaunchButton.SetActive(true);
 				}
-				break;
+				else
+				{
+					webGL_fileLoaded++;
+					logs.text = "<color=\"green\">(" + Utility.GetLocalizedString("Ok") + ") " + referentialsPath + "</color>\n" + logs.text;
+					try
+					{
+						gameData.rawReferentials = JsonUtility.FromJson<RawListReferential>(www.downloadHandler.text);
+					}
+					catch (Exception e)
+					{
+						logs.text = "<color=\"red\">(" + Utility.GetLocalizedString("Fail") + ") " + referentialsPath + " => " + Utility.getFormatedText(Utility.GetLocalizedString("RepositoryListBroken"), e.Message) + "</color>\n" + logs.text;
+						Debug.Log("(" + Utility.GetLocalizedString("Fail") + ") " + referentialsPath);
+					}
+					break;
+				}
 			}
 		}
 	}
@@ -436,36 +446,38 @@ public class ConnexionManager : FSystem
 		progress.text = "0%";
 		while (true)
         {
-            // Make a request to check if this sessionId is already used
-            UnityWebRequest www = UnityWebRequest.Get("https://spy.lip6.fr/ServerREST_LIP6/index_new_v2.php?idSession=" + formatedString);
-            yield return www.SendWebRequest();
+			// Make a request to check if this sessionId is already used
+			using (UnityWebRequest www = UnityWebRequest.Get("https://spy.lip6.fr/ServerREST_LIP6/index_new_v2.php?idSession=" + formatedString))
+			{
+				yield return www.SendWebRequest();
 
-			if (www.result != UnityWebRequest.Result.Success)
-			{
-				logs.text = "<color=\"red\">" + Utility.getFormatedText(Utility.GetLocalizedString("FailedToCheckSessionCode"), formatedString) + "</color>\n" + logs.text;
-				Debug.Log(Utility.getFormatedText(Utility.GetLocalizedString("FailedToCheckSessionCode"), formatedString));
-				yield return new WaitForSeconds(2f);
-				if (webGL_fileLoaded < webGL_fileToLoad)
-					logs.text = "<color=\"orange\">" + Utility.getFormatedText(Utility.GetLocalizedString("RetryToCheckSessionCode"), formatedString) + "</color>\n" + logs.text;
-				forceLaunchButton.SetActive(true);
-			}
-			else
-			{
-				// If content is "", means this sessionId is available (no progression data associated to this sessionId)
-				if (www.downloadHandler.text == "")
+				if (www.result != UnityWebRequest.Result.Success)
 				{
-					webGL_fileLoaded++;
-					GBL_Interface.playerName = formatedString;
-					GBL_Interface.userUUID = formatedString;
+					logs.text = "<color=\"red\">" + Utility.getFormatedText(Utility.GetLocalizedString("FailedToCheckSessionCode"), formatedString) + "</color>\n" + logs.text;
+					Debug.Log(Utility.getFormatedText(Utility.GetLocalizedString("FailedToCheckSessionCode"), formatedString));
+					yield return new WaitForSeconds(2f);
+					if (webGL_fileLoaded < webGL_fileToLoad)
+						logs.text = "<color=\"orange\">" + Utility.getFormatedText(Utility.GetLocalizedString("RetryToCheckSessionCode"), formatedString) + "</color>\n" + logs.text;
+					forceLaunchButton.SetActive(true);
+				}
+				else
+				{
+					// If content is "", means this sessionId is available (no progression data associated to this sessionId)
+					if (www.downloadHandler.text == "")
+					{
+						webGL_fileLoaded++;
+						GBL_Interface.playerName = formatedString;
+						GBL_Interface.userUUID = formatedString;
 
-					foreach (GameObject sID in f_sessionId)
-						sID.GetComponent<TMP_Text>().text = string.Join(" ", formatedString.ToCharArray());
+						foreach (GameObject sID in f_sessionId)
+							sID.GetComponent<TMP_Text>().text = string.Join(" ", formatedString.ToCharArray());
 
-					// enregistrer cet ID dans la BD pour éviter les collisions
-					GameObjectManager.addComponent<SendUserData>(MainLoop.instance.gameObject);
-					break; // exit the loop
-                }
-				// means this sessionId is already used, try to find another in next iteration
+						// enregistrer cet ID dans la BD pour éviter les collisions
+						GameObjectManager.addComponent<SendUserData>(MainLoop.instance.gameObject);
+						break; // exit the loop
+					}
+					// means this sessionId is already used, try to find another in next iteration
+				}
 			}
 		}
 	}
@@ -517,73 +529,75 @@ public class ConnexionManager : FSystem
 		progress.text = "0%";
 		while (true)
         {
-            UnityWebRequest www = UnityWebRequest.Get("https://spy.lip6.fr/ServerREST_LIP6/index_new_v2.php?idSession=" + idSession);
-            yield return www.SendWebRequest();
-			if (www.result != UnityWebRequest.Result.Success)
+			using (UnityWebRequest www = UnityWebRequest.Get("https://spy.lip6.fr/ServerREST_LIP6/index_new_v2.php?idSession=" + idSession))
 			{
-				logs.text = "<color=\"red\">" + Utility.getFormatedText(Utility.GetLocalizedString("FailedToRetrieveSessionData"), idSession) + "</color>\n" + logs.text;
-				Debug.Log(Utility.getFormatedText(Utility.GetLocalizedString("FailedToRetrieveSessionData"), idSession));
-				yield return new WaitForSeconds(1f);
-				if (webGL_fileLoaded < webGL_fileToLoad)
-					logs.text = "<color=\"orange\">" + Utility.getFormatedText(Utility.GetLocalizedString("NewAttemptToReceiveSessionData"), idSession) + "</color>\n" + logs.text;
-				forceLaunchButton.SetActive(true);
-			}
-			else
-			{
-				webGL_fileLoaded++;
-				if (www.downloadHandler.text == "")
+				yield return www.SendWebRequest();
+				if (www.result != UnityWebRequest.Result.Success)
 				{
-					// Unable to retrieve progress data
-					localCallback = null;
-					GameObjectManager.addComponent<MessageForUser>(MainLoop.instance.gameObject, new { message = Utility.getFormatedText(Utility.GetLocalizedString("UnableRetrieveProgressData"), idSession), OkButton = Utility.GetLocalizedString("TryAgain"), CancelButton = "", call = localCallback });
+					logs.text = "<color=\"red\">" + Utility.getFormatedText(Utility.GetLocalizedString("FailedToRetrieveSessionData"), idSession) + "</color>\n" + logs.text;
+					Debug.Log(Utility.getFormatedText(Utility.GetLocalizedString("FailedToRetrieveSessionData"), idSession));
+					yield return new WaitForSeconds(1f);
+					if (webGL_fileLoaded < webGL_fileToLoad)
+						logs.text = "<color=\"orange\">" + Utility.getFormatedText(Utility.GetLocalizedString("NewAttemptToReceiveSessionData"), idSession) + "</color>\n" + logs.text;
+					forceLaunchButton.SetActive(true);
 				}
 				else
 				{
-					string[] stringSeparators = new string[] { "#SEP#" };
-					string[] tokens = www.downloadHandler.text.Split(stringSeparators, StringSplitOptions.None);
-					if (tokens.Length != 9)
+					webGL_fileLoaded++;
+					if (www.downloadHandler.text == "")
 					{
-						// Session corrupted, ask to enter a new session code.
+						// Unable to retrieve progress data
 						localCallback = null;
-						GameObjectManager.addComponent<MessageForUser>(MainLoop.instance.gameObject, new { message = Utility.GetLocalizedString("SessionCorrupted"), OkButton = Utility.GetLocalizedString("TryAgain"), CancelButton = "", call = localCallback });
+						GameObjectManager.addComponent<MessageForUser>(MainLoop.instance.gameObject, new { message = Utility.getFormatedText(Utility.GetLocalizedString("UnableRetrieveProgressData"), idSession), OkButton = Utility.GetLocalizedString("TryAgain"), CancelButton = "", call = localCallback });
 					}
 					else
 					{
-						// Session successfully loaded
-						Debug.Log(www.downloadHandler.text);
-						userData.progression = JsonConvert.DeserializeObject<Dictionary<string, int>>(tokens[0]);
-						if (userData.progression == null)
-							userData.progression = new Dictionary<string, int>();
-						userData.highScore = JsonConvert.DeserializeObject<Dictionary<string, int>>(tokens[1]);
-						if (userData.highScore == null)
-							userData.highScore = new Dictionary<string, int>();
-						userData.currentScenario = tokens[2];
-						int levelToContinue;
-						if (!Int32.TryParse(tokens[3], out levelToContinue))
-							levelToContinue = -1;
-						userData.levelToContinue = levelToContinue;
-						userData.birthYear = tokens[4];
-						userData.isTeacher = tokens[5] == "1";
-						// Si le joueur n'a pas touché aux paramètres (pas d'import de settings et pas de modification via l'UI) on charge le jeu de paramètre de son profil, sinon on saute cette étape pour garder ces choix immédiats
-						if (tokens[6] != "{}" && !SettingsManager.instance.settingsUpdated)
+						string[] stringSeparators = new string[] { "#SEP#" };
+						string[] tokens = www.downloadHandler.text.Split(stringSeparators, StringSplitOptions.None);
+						if (tokens.Length != 9)
 						{
-							SettingsManager.instance.ImportSettings(tokens[6]); // => permet de mettre à jour les PlayerPrefs à partir des nouvelles valeurs de manière à ce qu'au chargement de la scène, les bons settings soient pris en compte
+							// Session corrupted, ask to enter a new session code.
+							localCallback = null;
+							GameObjectManager.addComponent<MessageForUser>(MainLoop.instance.gameObject, new { message = Utility.GetLocalizedString("SessionCorrupted"), OkButton = Utility.GetLocalizedString("TryAgain"), CancelButton = "", call = localCallback });
 						}
-						userData.unlockedAvatars = JsonConvert.DeserializeObject<List<int>>(tokens[7]);
-						if (userData.unlockedAvatars == null)
-							userData.unlockedAvatars = new List<int>();
-						int avatarSelected;
-						if (!Int32.TryParse(tokens[8], out avatarSelected))
-							avatarSelected = 2; // Le troisième est le robot non genré
-						userData.avatarSelected = avatarSelected;
-						userData.newAvatarAvailable = -1;
-						GBL_Interface.playerName = idSession;
-						GBL_Interface.userUUID = idSession;
-						yield return AnimCameraAndLoadTitleScreen();
-                    }
-                }
-                break; // exit the loop
-            }
+						else
+						{
+							// Session successfully loaded
+							Debug.Log(www.downloadHandler.text);
+							userData.progression = JsonConvert.DeserializeObject<Dictionary<string, int>>(tokens[0]);
+							if (userData.progression == null)
+								userData.progression = new Dictionary<string, int>();
+							userData.highScore = JsonConvert.DeserializeObject<Dictionary<string, int>>(tokens[1]);
+							if (userData.highScore == null)
+								userData.highScore = new Dictionary<string, int>();
+							userData.currentScenario = tokens[2];
+							int levelToContinue;
+							if (!Int32.TryParse(tokens[3], out levelToContinue))
+								levelToContinue = -1;
+							userData.levelToContinue = levelToContinue;
+							userData.birthYear = tokens[4];
+							userData.isTeacher = tokens[5] == "1";
+							// Si le joueur n'a pas touché aux paramètres (pas d'import de settings et pas de modification via l'UI) on charge le jeu de paramètre de son profil, sinon on saute cette étape pour garder ces choix immédiats
+							if (tokens[6] != "{}" && !SettingsManager.instance.settingsUpdated)
+							{
+								SettingsManager.instance.ImportSettings(tokens[6]); // => permet de mettre à jour les PlayerPrefs à partir des nouvelles valeurs de manière à ce qu'au chargement de la scène, les bons settings soient pris en compte
+							}
+							userData.unlockedAvatars = JsonConvert.DeserializeObject<List<int>>(tokens[7]);
+							if (userData.unlockedAvatars == null)
+								userData.unlockedAvatars = new List<int>();
+							int avatarSelected;
+							if (!Int32.TryParse(tokens[8], out avatarSelected))
+								avatarSelected = 2; // Le troisième est le robot non genré
+							userData.avatarSelected = avatarSelected;
+							userData.newAvatarAvailable = -1;
+							GBL_Interface.playerName = idSession;
+							GBL_Interface.userUUID = idSession;
+							yield return AnimCameraAndLoadTitleScreen();
+						}
+					}
+					break; // exit the loop
+				}
+			}
 		}
 	}
 

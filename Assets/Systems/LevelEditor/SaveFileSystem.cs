@@ -280,7 +280,7 @@ public class SaveFileSystem : FSystem
 						levelExport += "\t<guard inputLine=\"" + er.inputLine + "\" posX=\"" + (er.col + 1 - minCol) + "\" posY=\"" + (er.line + 1 - minLine) + "\" direction=\"" + (int)er.orientation + "\" range=\"" + er.range + "\" selfRange=\"" + (er.selfRange ? "True" : "False") + "\" typeRange=\"" + (int)er.typeRange + "\" />\n\n";
 						break;
 					case DecorationObject deco:
-						levelExport += "\t<decoration name=\"" + deco.path + "\" posX=\"" + (deco.col + 1 - minCol) + "\" posY=\"" + (deco.line + 1 - minLine) + "\" direction=\"" + (int)deco.orientation + "\" />\n\n";
+						levelExport += "\t<decoration name=\"" + deco.name + "\" posX=\"" + (deco.col + 1 - minCol) + "\" posY=\"" + (deco.line + 1 - minLine) + "\" direction=\"" + (int)deco.orientation + "\" />\n\n";
 						break;
 
 					default:

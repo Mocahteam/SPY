@@ -13,6 +13,7 @@ public class TitleScreenSystem_wrapper : BaseWrapper
 	public CurrentSettingsValues currentSettingsValues;
 	public UnityEngine.Transform profilPanel;
 	public UnityEngine.GameObject newAvatarPanel;
+	public UnityEngine.UI.Image miniView;
 	private void Start()
 	{
 		this.hideFlags = HideFlags.NotEditable;
@@ -26,6 +27,7 @@ public class TitleScreenSystem_wrapper : BaseWrapper
 		MainLoop.initAppropriateSystemField (system, "currentSettingsValues", currentSettingsValues);
 		MainLoop.initAppropriateSystemField (system, "profilPanel", profilPanel);
 		MainLoop.initAppropriateSystemField (system, "newAvatarPanel", newAvatarPanel);
+		MainLoop.initAppropriateSystemField (system, "miniView", miniView);
 	}
 
 	public void ImportLevelOrScenario(System.String content)

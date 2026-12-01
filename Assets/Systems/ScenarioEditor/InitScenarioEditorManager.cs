@@ -1,9 +1,12 @@
 using FYFY;
 using System.Runtime.InteropServices;
 using UnityEngine;
+using UnityEngine.UI;
 
 public class InitScenarioEditorManager : FSystem
 {
+	public Image miniView;
+
 	private GameData gameData;
 
 	[DllImport("__Internal")]
@@ -31,13 +34,15 @@ public class InitScenarioEditorManager : FSystem
 
 	public void ReloadEditor()
     {
-		gameData.selectedScenario = "";
+		Utility.ReleaseTexture(miniView); // Release the miniView texture to avoid memory leak
+        gameData.selectedScenario = "";
 		GameObjectManager.addComponent<AskToLoadScene>(MainLoop.instance.gameObject, new { sceneName = "ScenarioEditor" });
 	}
 
 	public void ReturnToLobby()
-	{
-		gameData.selectedScenario = "";
+    {
+        Utility.ReleaseTexture(miniView); // Release the miniView texture to avoid memory leak
+        gameData.selectedScenario = "";
 		GameObjectManager.addComponent<AskToLoadScene>(MainLoop.instance.gameObject, new { sceneName = "TitleScreen" });
 	}
 }

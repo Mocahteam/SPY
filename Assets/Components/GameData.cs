@@ -1,6 +1,15 @@
-using UnityEngine;
+using System;
 using System.Collections.Generic;
 using System.Xml;
+using UnityEngine;
+using UnityEngine.AddressableAssets;
+
+[Serializable]
+public class DecorationPrefab
+{
+    public string name;
+    public AssetReferenceGameObject prefab;
+}
 
 public class GameData : MonoBehaviour {
 	// Advice: FYFY component aims to contain only public members (according to Entity-Component-System paradigm).
@@ -27,4 +36,6 @@ public class GameData : MonoBehaviour {
 	public RawListReferential rawReferentials;
 	public bool oldTTS_state = false;
 	public bool newTTS_state = false;
+
+    public List<DecorationPrefab> decorationPrefabs;
 }

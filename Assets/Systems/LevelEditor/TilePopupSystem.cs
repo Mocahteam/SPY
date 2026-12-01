@@ -24,16 +24,10 @@ public class TilePopupSystem : FSystem
 	public PaintableGrid paintableGrid;
 
 	public GameObject selection;
-
-	private const string FurniturePrefix = "Prefabs/Modern Furniture/Prefabs/";
-	private const string PathXmlPrefix = "Modern Furniture/Prefabs/";
 	private FloorObject[] selectedObjects = null;
 
 	private InputAction click;
 	private InputAction rightClick;
-
-	private List<string> furnitureNameToPath = new List<string>();
-	private List<string> furnitureOptions = new List<string>();
 
 	private UnityAction localCallback;
 	private GameData gameData;
@@ -51,21 +45,10 @@ public class TilePopupSystem : FSystem
 			gameData = go.GetComponent<GameData>();
 
 		DestroyAllPopups();
-		InitFurnitureDropDownData();
 		selectedObjects = new FloorObject[3];
 
 		click = InputSystem.actions.FindAction("Click");
 		rightClick = InputSystem.actions.FindAction("RightClick");
-	}
-
-	private void InitFurnitureDropDownData()
-	{
-		// Change the path provided here to load more options
-		List<GameObject> prefabs = Resources.LoadAll<GameObject>(FurniturePrefix).ToList();
-		furnitureOptions = prefabs.GroupBy(p => p.name).Select(g => g.First().name).ToList();
-
-		foreach (string name in furnitureOptions)
-			furnitureNameToPath.Add(PathXmlPrefix + name);
 	}
 
 	// Use to process your families.
@@ -181,17 +164,15 @@ public class TilePopupSystem : FSystem
 					// enable popups
 					orientationPopup.SetActive(true);
 					furniturePopup.SetActive(true);
-					// load data
-					furniturePopup.GetComponentInChildren<TMP_Dropdown>(true).AddOptions(furnitureOptions);
+					List<string> decoList = gameData.decorationPrefabs.Select(d => d.name).ToList();
+                    // load data
+                    furniturePopup.GetComponentInChildren<TMP_Dropdown>(true).AddOptions(decoList);
 					// select appropriate entry
-					int i = 0;
-					foreach (string value in furnitureNameToPath)
-					{
-						if (value == ((DecorationObject)selectedObject).path)
-							break;
-						i++;
-					}
-					furniturePopup.GetComponentInChildren<TMP_Dropdown>(true).value = i;
+					int i = decoList.IndexOf(((DecorationObject)selectedObject).name);
+					if (i >= 0 && i < decoList.Count)
+						furniturePopup.GetComponentInChildren<TMP_Dropdown>(true).value = i;
+					else
+						furniturePopup.GetComponentInChildren<TMP_Dropdown>(true).value = 0; // default to first option if not found
 					break;
 				default:
 					title = toolboxPanelContent.Find("Coin").GetComponentInChildren<TMP_Text>().text;
@@ -316,7 +297,7 @@ public class TilePopupSystem : FSystem
 	public void PopupFurnitureDropDown(GameObject settings, int newData)
 	{
 		FloorObject selectedObject = settings.GetComponent<Popup>().floorObject;
-		((DecorationObject)selectedObject).path = furnitureNameToPath[newData];
+		((DecorationObject)selectedObject).name = gameData.decorationPrefabs[newData].name;
 	}
 
 	// see skinPopup GameObject childs

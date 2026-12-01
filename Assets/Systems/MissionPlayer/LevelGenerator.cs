@@ -1,11 +1,13 @@
-using UnityEngine;
 using FYFY;
-using System.Collections.Generic;
-using System.Xml;
-using UnityEngine.UI;
-using TMPro;
 using System.Collections;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using System.Xml;
+using TMPro;
+using UnityEngine;
+using UnityEngine.AddressableAssets;
+using UnityEngine.ResourceManagement.AsyncOperations;
+using UnityEngine.UI;
 
 /// <summary>
 /// Read XML file and load level
@@ -35,17 +37,16 @@ public class LevelGenerator : FSystem {
 	public Material[] groundMaterials;
 	public Material[] wallMaterials;
 	public Material[] wallMaterialsFade;
-	public GameObject[] skinPrefabs;
 
-	public GameObject dronePrefab;
-	public GameObject executablePanelPrefab;
-	public GameObject doorPrefab;
-    public GameObject activableConsolePrefab;
-    public GameObject teleporterSpawnPrefab;
-	public GameObject teleporterExitPrefab;
-    public GameObject coinPrefab;
-	public GameObject cubeGroundPrefab;
-	public GameObject cubeWallPrefab;
+	// Prefabs chargés automatiquement
+    public GameObject executablePanelPrefab;
+    public GameObject cubeGroundPrefab;
+    public GameObject cubeWallPrefab;
+
+	// Prefabs chargés dynamiquement uniquement à la demande, utile pour gagner de la place en WebGl
+	public AssetReferenceGameObjectWrapper argo;
+
+    private List<AsyncOperationHandle<GameObject>> objectHandles = new List<AsyncOperationHandle<GameObject>>();
 
     [DllImport("__Internal")]
 	private static extern void HideHtmlLoadMissions(); // call javascript
@@ -89,6 +90,14 @@ public class LevelGenerator : FSystem {
 
 		Pause = true;
 	}
+
+    protected override void onDestroy()
+    {
+        foreach (AsyncOperationHandle<GameObject> handle in objectHandles)
+        {
+            Addressables.Release(handle);
+        }
+    }
 
 	private void ComputeExecutionPanelWidth(GameObject scriptContainer)
     {
@@ -184,13 +193,7 @@ public class LevelGenerator : FSystem {
 					int skinNum = 0;
 					if (skin != null)
 						skinNum = int.Parse(skin.Value);
-					GameObject agent = CreateEntity(Utility.extractLocale(nameAgentByUser), int.Parse(child.Attributes.GetNamedItem("posX").Value), int.Parse(child.Attributes.GetNamedItem("posY").Value), (Direction.Dir)int.Parse(child.Attributes.GetNamedItem("direction").Value), child.Name, skinNum);
-					if (child.Name == "enemy" || child.Name == "guard")
-					{
-						agent.GetComponent<DetectRange>().range = int.Parse(child.Attributes.GetNamedItem("range").Value);
-						agent.GetComponent<DetectRange>().selfRange = bool.Parse(child.Attributes.GetNamedItem("selfRange").Value);
-						agent.GetComponent<DetectRange>().type = (DetectRange.Type)int.Parse(child.Attributes.GetNamedItem("typeRange").Value);
-					}
+					CreateEntity(Utility.extractLocale(nameAgentByUser), int.Parse(child.Attributes.GetNamedItem("posX").Value), int.Parse(child.Attributes.GetNamedItem("posY").Value), (Direction.Dir)int.Parse(child.Attributes.GetNamedItem("direction").Value), child, skinNum);
 					break;
 				case "decoration":
 					CreateDecoration(child.Attributes.GetNamedItem("name").Value, int.Parse(child.Attributes.GetNamedItem("posX").Value), int.Parse(child.Attributes.GetNamedItem("posY").Value), (Direction.Dir)int.Parse(child.Attributes.GetNamedItem("direction").Value));
@@ -297,142 +300,218 @@ public class LevelGenerator : FSystem {
 	}
 
 	// Créer une entité agent ou robot et y associer un panel container
-	private GameObject CreateEntity(string nameAgent, int gridX, int gridY, Direction.Dir direction, string type, int skin){
-		GameObject entity = null;
-		switch(type){
+	private void CreateEntity(string nameAgent, int gridX, int gridY, Direction.Dir direction, XmlNode xmlSrc, int skin){
+		AsyncOperationHandle<GameObject>? agentHandle = null;
+        switch (xmlSrc.Name)
+        {
 			case "robot":
 			case "player": // backward compatibility
 				// s'assurer que skin est dans les bornes autorisées
-				skin = skin < 0 || skin >= skinPrefabs.Length ? 0 : skin;
-				entity = GameObject.Instantiate<GameObject>(skinPrefabs[skin], LevelGO.transform.position + new Vector3(gridX*3,1.5f,-gridY*3), Quaternion.Euler(0,0,0), LevelGO.transform);
+				skin = skin < 0 || skin >= argo.skinPrefabs.Length ? 0 : skin;
+                // Création asynchrone d'un robot, si on ne passe pas par ce fil, l'objet n'est pas chargé en mémoire et on économise des octets (important en WebGl)
+                agentHandle = argo.skinPrefabs[skin].InstantiateAsync(LevelGO.transform.position + new Vector3(gridX * 3, 1.5f, -gridY * 3), Quaternion.Euler(0, 0, 0), LevelGO.transform);
 				break;
 			case "guard":
 			case "enemy": // backward compatibility
-				entity = GameObject.Instantiate<GameObject>(dronePrefab, LevelGO.transform.position + new Vector3(gridX*3,4.4f,-gridY*3), Quaternion.Euler(0,0,0), LevelGO.transform);
+                // Création asynchrone d'un ennemi, si on ne passe pas par ce fil, l'objet n'est pas chargé en mémoire et on économise des octets (important en WebGl)
+                agentHandle = argo.dronePrefab.InstantiateAsync(LevelGO.transform.position + new Vector3(gridX * 3, 4.4f, -gridY * 3), Quaternion.Euler(0, 0, 0), LevelGO.transform);
 				break;
-		}
+        }
+		if (!agentHandle.HasValue)
+			return;
+        // Une fois l'agent créé, on finit de l'initialiser
+        agentHandle.Value.Completed += op => createEntityAsync(op, nameAgent, gridX, gridY, direction, xmlSrc);
+        objectHandles.Add(agentHandle.Value);
+	}
 
-		// Charger l'agent aux bonnes coordonées dans la bonne direction
-		entity.GetComponent<Position>().x = gridX;
-		entity.GetComponent<Position>().y = gridY;
-		entity.GetComponent<Direction>().direction = direction;
-		
-		//add new container to entity
-		ScriptRef scriptref = entity.GetComponent<ScriptRef>();
-		GameObject executablePanel = GameObject.Instantiate<GameObject>(executablePanelPrefab, scriptContainer.gameObject.transform, false);
-		// Associer à l'agent l'UI container
-		scriptref.executablePanel = executablePanel;
-		// Associer à l'agent le script container
-		scriptref.executableScript = executablePanel.transform.Find("Scroll View/Viewport/ScriptContainer").gameObject;
-		// Association de l'agent au script de gestion des fonctions
-		executablePanel.GetComponentInChildren<LinkedWith>(true).target = entity;
-		// Par défaut on désactive le panneau de traçage
+	private void createEntityAsync(AsyncOperationHandle<GameObject> handle, string nameAgent, int gridX, int gridY, Direction.Dir direction, XmlNode xmlSrc)
+	{
+		if (handle.Status != AsyncOperationStatus.Succeeded)
+            return;
+
+        GameObject entity = handle.Result;
+
+        // Charger l'agent aux bonnes coordonées dans la bonne direction
+        entity.GetComponent<Position>().x = gridX;
+        entity.GetComponent<Position>().y = gridY;
+        entity.GetComponent<Direction>().direction = direction;
+
+        //add new container to entity
+        ScriptRef scriptref = entity.GetComponent<ScriptRef>();
+        GameObject executablePanel = GameObject.Instantiate<GameObject>(executablePanelPrefab, scriptContainer.gameObject.transform, false);
+        // Associer à l'agent l'UI container
+        scriptref.executablePanel = executablePanel;
+        // Associer à l'agent le script container
+        scriptref.executableScript = executablePanel.transform.Find("Scroll View/Viewport/ScriptContainer").gameObject;
+        // Association de l'agent au script de gestion des fonctions
+        executablePanel.GetComponentInChildren<LinkedWith>(true).target = entity;
+        // Par défaut on désactive le panneau de traçage
         executablePanel.GetComponentInChildren<ToggleGroup>(true).gameObject.SetActive(false);
 
         // On va charger l'image et le nom de l'agent selon l'agent (robot, ennemi etc...)
-        if (type == "robot" || type == "player")
-		{
-			nbAgentCreate++;
-			// On nomme l'agent
-			AgentEdit agentEdit = entity.GetComponent<AgentEdit>();
-			if (nameAgent != "")
-				agentEdit.associatedScriptName = nameAgent;
-			else
-				agentEdit.associatedScriptName = "Agent" + nbAgentCreate;
+        if (xmlSrc.Name == "robot" || xmlSrc.Name == "player")
+        {
+            nbAgentCreate++;
+            // On nomme l'agent
+            AgentEdit agentEdit = entity.GetComponent<AgentEdit>();
+            if (nameAgent != "")
+                agentEdit.associatedScriptName = nameAgent;
+            else
+                agentEdit.associatedScriptName = "Agent" + nbAgentCreate;
 
-			// Affichage du nom de l'agent
-			executablePanel.transform.Find("Header/agentName").GetComponent<TMP_Text>().text = agentEdit.associatedScriptName;
-			executablePanel.GetComponentInChildren<UIRootExecutor>(true).scriptName = agentEdit.associatedScriptName;
+            // Affichage du nom de l'agent
+            executablePanel.transform.Find("Header/agentName").GetComponent<TMP_Text>().text = agentEdit.associatedScriptName;
+            executablePanel.GetComponentInChildren<UIRootExecutor>(true).scriptName = agentEdit.associatedScriptName;
             entity.GetComponentInChildren<TextMeshProUGUI>(true).text = agentEdit.associatedScriptName;
         }
-		else if (type == "guard" || type == "enemy")
-		{
-			nbDroneCreate++;
-			// Affichage du nom de l'agent
-			if(nameAgent == "")
-				nameAgent = "Drone "+nbDroneCreate;
-			executablePanel.transform.Find("Header/agentName").GetComponent<TMP_Text>().text = nameAgent;
-			executablePanel.GetComponentInChildren<UIRootExecutor>(true).scriptName = nameAgent;
+        else if (xmlSrc.Name == "guard" || xmlSrc.Name == "enemy")
+        {
+            nbDroneCreate++;
+            // Affichage du nom de l'agent
+            if (nameAgent == "")
+                nameAgent = "Drone " + nbDroneCreate;
+            executablePanel.transform.Find("Header/agentName").GetComponent<TMP_Text>().text = nameAgent;
+            executablePanel.GetComponentInChildren<UIRootExecutor>(true).scriptName = nameAgent;
             entity.GetComponentInChildren<TextMeshProUGUI>(true).text = nameAgent;
         }
 
-		AgentColor ac = MainLoop.instance.GetComponent<AgentColor>();
-		scriptref.executablePanel.transform.Find("Scroll View").GetComponent<Image>().color = ((type == "robot" || type == "player") ? ac.playerBackground : ac.droneBackground);
+        AgentColor ac = MainLoop.instance.GetComponent<AgentColor>();
+        scriptref.executablePanel.transform.Find("Scroll View").GetComponent<Image>().color = ((xmlSrc.Name == "robot" || xmlSrc.Name == "player") ? ac.playerBackground : ac.droneBackground);
 
-		executablePanel.SetActive(false);
-		GameObjectManager.bind(executablePanel);
-		GameObjectManager.bind(entity);
-		return entity;
-	}
+        executablePanel.SetActive(false);
+        GameObjectManager.bind(executablePanel);
+        GameObjectManager.bind(entity);
+
+        if (xmlSrc.Name == "enemy" || xmlSrc.Name == "guard")
+        {
+            entity.GetComponent<DetectRange>().range = int.Parse(xmlSrc.Attributes.GetNamedItem("range").Value);
+            entity.GetComponent<DetectRange>().selfRange = bool.Parse(xmlSrc.Attributes.GetNamedItem("selfRange").Value);
+            entity.GetComponent<DetectRange>().type = (DetectRange.Type)int.Parse(xmlSrc.Attributes.GetNamedItem("typeRange").Value);
+        }
+    }
 
 	private void CreateDoor(int gridX, int gridY, Direction.Dir orientation, int slotID, bool state)
-	{
-		GameObject door = GameObject.Instantiate<GameObject>(doorPrefab, LevelGO.transform.position + new Vector3(gridX*3,3,-gridY*3), Quaternion.Euler(0,0,0), LevelGO.transform);
-
-		ActivationSlot act = door.GetComponent<ActivationSlot>();
-		act.slotID = slotID;
-		act.state = state;
-		door.GetComponent<Position>().x = gridX;
-		door.GetComponent<Position>().y = gridY;
-		door.GetComponent<Direction>().direction = orientation;
-		GameObjectManager.bind(door);
-	}
+    {
+        // Création asynchrone d'une porte, si on ne passe pas par ce fil, l'objet n'est pas chargé en mémoire et on économise des octets (important en WebGl)
+        AsyncOperationHandle<GameObject> doorHandle = argo.doorPrefab.InstantiateAsync(LevelGO.transform.position + new Vector3(gridX * 3, 3, -gridY * 3), Quaternion.Euler(0, 0, 0), LevelGO.transform);
+        // Une fois l'agent créé, on finit de l'initialiser
+        doorHandle.Completed += (handle) =>
+        {
+            if (handle.Status != AsyncOperationStatus.Succeeded)
+                return;
+            GameObject door = handle.Result;
+            ActivationSlot act = door.GetComponent<ActivationSlot>();
+            act.slotID = slotID;
+            act.state = state;
+            door.GetComponent<Position>().x = gridX;
+            door.GetComponent<Position>().y = gridY;
+            door.GetComponent<Direction>().direction = orientation;
+            GameObjectManager.bind(door);
+        };
+        objectHandles.Add(doorHandle);
+    }
 
 	private void CreateDecoration(string name, int gridX, int gridY, Direction.Dir orientation)
 	{
-		GameObject decoration = GameObject.Instantiate<GameObject>(Resources.Load("Prefabs/"+name) as GameObject, LevelGO.transform.position + new Vector3(gridX * 3, 3, -gridY * 3), Quaternion.Euler(0, 0, 0), LevelGO.transform);
+		int index = 0;
+		foreach (DecorationPrefab decoObj in gameData.decorationPrefabs)
+		{
+			if (decoObj.name == name)
+				break;
+			index++;
+		}
+		if (index >= gameData.decorationPrefabs.Count)
+			index = 0; // fallback to first decoration if not found
 
-		decoration.GetComponent<Position>().x = gridX;
-		decoration.GetComponent<Position>().y = gridY;
-		decoration.GetComponent<Direction>().direction = orientation;
-		GameObjectManager.bind(decoration);
+        AsyncOperationHandle<GameObject> decorationHandle = gameData.decorationPrefabs[index].prefab.InstantiateAsync(LevelGO.transform.position + new Vector3(gridX * 3, 3, -gridY * 3), Quaternion.Euler(0, 0, 0), LevelGO.transform);
+        // Une fois l'agent créé, on finit de l'initialiser
+        decorationHandle.Completed += (handle) =>
+        {
+            if (handle.Status != AsyncOperationStatus.Succeeded)
+                return;
+            GameObject decoration = handle.Result;
+            decoration.GetComponent<Position>().x = gridX;
+            decoration.GetComponent<Position>().y = gridY;
+            decoration.GetComponent<Direction>().direction = orientation;
+            GameObjectManager.bind(decoration);
+
+        };
+        objectHandles.Add(decorationHandle);
 	}
 
 	private void CreateConsole(int gridX, int gridY, List<int> slotIDs, Direction.Dir orientation)
 	{
-		GameObject activable = GameObject.Instantiate<GameObject>(activableConsolePrefab, LevelGO.transform.position + new Vector3(gridX * 3, 3, -gridY * 3), Quaternion.Euler(0, 0, 0), LevelGO.transform);
-
-		activable.GetComponent<Activable>().slotID = slotIDs;
-		activable.GetComponent<Position>().x = gridX;
-		activable.GetComponent<Position>().y = gridY;
-		activable.GetComponent<Direction>().direction = orientation;
-		GameObjectManager.bind(activable);
-	}
+        // Création asynchrone d'une console, si on ne passe pas par ce fil, l'objet n'est pas chargé en mémoire et on économise des octets (important en WebGl)
+        AsyncOperationHandle<GameObject> activableHandle = argo.activableConsolePrefab.InstantiateAsync(LevelGO.transform.position + new Vector3(gridX * 3, 3, -gridY * 3), Quaternion.Euler(0, 0, 0), LevelGO.transform);
+        // Une fois l'agent créé, on finit de l'initialiser
+        activableHandle.Completed += (handle) =>
+        {
+            if (handle.Status != AsyncOperationStatus.Succeeded)
+                return;
+            GameObject activable = handle.Result;
+            activable.GetComponent<Activable>().slotID = slotIDs;
+            activable.GetComponent<Position>().x = gridX;
+            activable.GetComponent<Position>().y = gridY;
+            activable.GetComponent<Direction>().direction = orientation;
+            GameObjectManager.bind(activable);
+        };
+        objectHandles.Add(activableHandle);
+    }
 
 	private void CreateSpawnExit(int gridX, int gridY, bool type, bool hideExit = false){
-		GameObject spawnExit;
-		if(type)
-			spawnExit = GameObject.Instantiate<GameObject>(teleporterSpawnPrefab, LevelGO.transform.position + new Vector3(gridX*3,1.5f,-gridY*3), Quaternion.Euler(-90,0,0), LevelGO.transform);
-		else
-			spawnExit = GameObject.Instantiate<GameObject>(teleporterExitPrefab, LevelGO.transform.position + new Vector3(gridX*3,1.5f,-gridY*3), Quaternion.Euler(-90,0,0), LevelGO.transform);
+        AsyncOperationHandle<GameObject>? spawnExitHandle = null;
+        // Création asynchrone d'une console, si on ne passe pas par ce fil, l'objet n'est pas chargé en mémoire et on économise des octets (important en WebGl)
+        if (type)
+            spawnExitHandle = argo.teleporterSpawnPrefab.InstantiateAsync(LevelGO.transform.position + new Vector3(gridX * 3, 1.5f, -gridY * 3), Quaternion.Euler(-90, 0, 0), LevelGO.transform);
+        else
+            spawnExitHandle = argo.teleporterExitPrefab.InstantiateAsync(LevelGO.transform.position + new Vector3(gridX * 3, 1.5f, -gridY * 3), Quaternion.Euler(-90, 0, 0), LevelGO.transform);
 
-		if (hideExit)
-        {
-			Component.Destroy(spawnExit.GetComponent<Renderer>());
-			Component.Destroy(spawnExit.GetComponent<ParticleSystem>());
-        }
-			
-		spawnExit.GetComponent<Position>().x = gridX;
-		spawnExit.GetComponent<Position>().y = gridY;
-		GameObjectManager.bind(spawnExit);
+        if (!spawnExitHandle.HasValue)
+            return;
+		// Une fois l'agent créé, on finit de l'initialiser
+		spawnExitHandle.Value.Completed += (handle) =>
+		{
+            if (handle.Status != AsyncOperationStatus.Succeeded)
+                return;
+            GameObject spawnExit = handle.Result;
+            if (hideExit)
+            {
+                Component.Destroy(spawnExit.GetComponent<Renderer>());
+                Component.Destroy(spawnExit.GetComponent<ParticleSystem>());
+            }
+
+            spawnExit.GetComponent<Position>().x = gridX;
+            spawnExit.GetComponent<Position>().y = gridY;
+            GameObjectManager.bind(spawnExit);
+        };
+        objectHandles.Add(spawnExitHandle.Value);
 	}
 
 	private void CreateCoin(int gridX, int gridY){
-		GameObject coin = GameObject.Instantiate<GameObject>(coinPrefab, LevelGO.transform.position + new Vector3(gridX*3,3,-gridY*3), Quaternion.Euler(90,0,0), LevelGO.transform);
-		coin.GetComponent<Position>().x = gridX;
-		coin.GetComponent<Position>().y = gridY;
-		GameObjectManager.bind(coin);
+        // Création asynchrone d'une pièce, si on ne passe pas par ce fil, l'objet n'est pas chargé en mémoire et on économise des octets (important en WebGl)
+        AsyncOperationHandle<GameObject> coinHandle = argo.coinPrefab.InstantiateAsync(LevelGO.transform.position + new Vector3(gridX * 3, 3, -gridY * 3), Quaternion.Euler(90, 0, 0), LevelGO.transform);
+        // Une fois l'agent créé, on finit de l'initialiser
+        coinHandle.Completed += (handle) =>
+        {
+            if (handle.Status != AsyncOperationStatus.Succeeded)
+                return;
+            GameObject coin = handle.Result;
+            coin.GetComponent<Position>().x = gridX;
+            coin.GetComponent<Position>().y = gridY;
+            GameObjectManager.bind(coin);
+        };
+        objectHandles.Add(coinHandle);
 	}
 
 	private void CreateCell(int gridX, int gridY){
 		GameObject cell = GameObject.Instantiate<GameObject>(cubeGroundPrefab, LevelGO.transform.position + new Vector3(gridX*3,0,-gridY*3), Quaternion.Euler(0, 0, 0), LevelGO.transform);
-		if (Random.Range(0f, 1f) > 0.9f)
+		if (UnityEngine.Random.Range(0f, 1f) > 0.9f)
 		{
 			Material[] mats = cell.GetComponent<MeshRenderer>().materials;
-			mats[0] = groundMaterials[Random.Range(0, groundMaterials.Length)];
+			mats[0] = groundMaterials[UnityEngine.Random.Range(0, groundMaterials.Length)];
 			cell.GetComponent<MeshRenderer>().materials = mats;
 		}
-		cell.transform.Rotate(Vector3.up, Random.Range(0, 4) * 90);
+		cell.transform.Rotate(Vector3.up, UnityEngine.Random.Range(0, 4) * 90);
 		GameObjectManager.bind(cell);
 	}
 
@@ -444,9 +523,9 @@ public class LevelGenerator : FSystem {
 			wall.GetComponent<Renderer>().enabled = false;
 		else
 		{
-			if (Random.Range(0f, 1f) > 0.9f)
+			if (UnityEngine.Random.Range(0f, 1f) > 0.9f)
 			{
-				int choice = Random.Range(0, wallMaterials.Length);
+				int choice = UnityEngine.Random.Range(0, wallMaterials.Length);
 				Material[] mats = wall.GetComponent<MeshRenderer>().materials;
 				mats[0] = wallMaterials[choice];
 				wall.GetComponent<MeshRenderer>().materials = mats;

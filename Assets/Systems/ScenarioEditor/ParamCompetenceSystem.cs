@@ -46,6 +46,8 @@ public class ParamCompetenceSystem : FSystem
 
     public GameObject ScenarioAvailablePrefab;
 
+	public Image miniView;
+
     [DllImport("__Internal")]
 	private static extern void Save(string content, string defaultName); // call javascript
 
@@ -416,8 +418,7 @@ public class ParamCompetenceSystem : FSystem
 			// Display Title
 			contentInfoCompatibleLevel.transform.Find("levelTitle").GetComponent<TMP_Text>().text = path;
 			// erase previous miniView
-			Image miniView = contentInfoCompatibleLevel.transform.Find("LevelMiniView").GetComponent<Image>();
-			miniView.gameObject.SetActive(false);
+			Utility.ReleaseTexture(miniView);
 			// Display miniView
 			string imgPath = new Uri(mainPath + "/" + path.Replace(".xml", currentSettingsValues.values.currentLanguage == 1 ? "_en.png" : ".png")).AbsoluteUri;
 
@@ -630,16 +631,17 @@ public class ParamCompetenceSystem : FSystem
 
 	//Used on scenario editing window (see button ButtonTestLevel)
 	public void TestLevel(DataLevelBehaviour dlb)
-	{
-		// We save the scenario currently edited
-		// We can't use GameObjectManager because the update has to be done immediately due to scene loading in testLevel function
-		UtilityLobby.LoadLevelOrScenario(gameData, UtilityLobby.editingScenario, BuildScenarioContent(""));
+    {
+        // We save the scenario currently edited
+        // We can't use GameObjectManager because the update has to be done immediately due to scene loading in testLevel function
+        UtilityLobby.LoadLevelOrScenario(gameData, UtilityLobby.editingScenario, BuildScenarioContent(""));
 		TestLevel(dlb.data, UtilityLobby.testFromScenarioEditor);
 	}
 
 	private void TestLevel(DataLevel dl, string context)
     {
-		gameData.selectedScenario = context;
+        Utility.ReleaseTexture(miniView);
+        gameData.selectedScenario = context;
 		WebGlScenario test = new WebGlScenario();
         test.levels = new List<DataLevel>{dl};
 		gameData.scenarios[context] = test;
