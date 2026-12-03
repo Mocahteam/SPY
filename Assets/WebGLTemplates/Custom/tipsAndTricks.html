@@ -59,13 +59,13 @@
         <p>SPY supports several parameters that can be passed through the URL. The following is a list of these parameters and their documentation:</p>
 
         <ul>
-          <li><b>lang</b>: This parameter allows you to force the game to use a specific language (for example: <code>https://spy.lip6.fr/game.html?lang=fr</code> forces the game to load in French).</li>
-
-          <li><b>silent</b>: This parameter disables the transmission of interaction traces to the server. When this parameter is enabled, the player's progress is therefore not saved.</li>
-
           <li><b>clean</b>: SPY allows users to customize the game settings (change interface colors, change the font, zoom in on the interface, etc.). This parameter resets all customized settings and restores the default configuration.</li>
+		  
+          <li><b>debug</b>: Displays the console output as an overlay, which is useful for debugging the game, especially on mobile devices.</li>
 
           <li><b>experimentationId</b>: An experiment identifier that is added to the interaction traces. This parameter is useful when SPY is used as part of a research experiment and researchers want to easily retrieve all interaction data generated during that experiment (see <a href="openTraces.html">openTraces.html</a>). The experiment identifier is stored in the context extension.</li>
+		  
+          <li><b>lang</b>: This parameter allows you to force the game to use a specific language (for example: <code>https://spy.lip6.fr/game.html?lang=fr</code> forces the game to load in French).</li>
 
           <li><b>level</b>: This parameter allows you to load a specific mission directly, without going through the game's main menu. The mission file can be:</li>
 
@@ -74,6 +74,8 @@
 
             <li>Hosted outside the SPY website, in which case the full URL must be provided. For example, with the following URL, <code>https://spy.lip6.fr/game.html?level=https://panbricks.com/test.xml</code>, the game will load the test.xml file hosted on panbricks.com. If you want to host a mission on a cloud storage service (such as Google Drive), see the following tip: <a href="#googleDrive">Google Drive Links</a>.</li>
           </ul>
+
+          <li><b>silent</b>: This parameter disables the transmission of interaction traces to the server. When this parameter is enabled, the player's progress is therefore not saved.</li>
         </ul>
       </div>
     </section>

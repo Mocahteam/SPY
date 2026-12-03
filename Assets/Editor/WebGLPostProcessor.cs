@@ -43,6 +43,22 @@ public class WebGLPostProcessor
             {
                 Debug.Log("[WebGLPostProcessor] Copie du dossier StreaminAssets");
                 CopyDirectory(originalStreamingAssetsFolder, newStreamingAssetsFolder, true);
+                // Suppression s'il existe des ressources à ne pas déployer
+                if (Directory.Exists(Path.Combine(newStreamingAssetsFolder, "Archive")))
+                {
+                    Directory.Delete(Path.Combine(newStreamingAssetsFolder, "Archive"), true);
+                    Debug.Log("[WebGLPostProcessor] Suppression du dossier Archive");
+                }
+                if (Directory.Exists(Path.Combine(newStreamingAssetsFolder, "Scenario")))
+                {
+                    Directory.Delete(Path.Combine(newStreamingAssetsFolder, "Scenario"), true);
+                    Debug.Log("[WebGLPostProcessor] Suppression du dossier Scenario");
+                }
+                if (File.Exists(Path.Combine(newStreamingAssetsFolder, "replaceScript.py")))
+                {
+                    File.Delete(Path.Combine(newStreamingAssetsFolder, "replaceScript.py"));
+                    Debug.Log("[WebGLPostProcessor] Suppression du fichier replaceScript.py");
+                }
             }
 
             Debug.Log("[WebGLPostProcessor] Copie terminé !");

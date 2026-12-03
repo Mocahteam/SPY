@@ -9,7 +9,6 @@ public class DefaultSettingsValues : MonoBehaviour
 	[Header("Default Values")]
 	public int defaultLanguage = 0;
 	public int defaultSkillsRepository = 1;
-	public int defaultQuality = 2;
 	public float defaultUIScale = 1;
 	public int defaultWallTransparency = 1;
 	public int defaultCameraTracking = 1;

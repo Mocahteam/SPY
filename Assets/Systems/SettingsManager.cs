@@ -96,13 +96,16 @@ public class SettingsManager : FSystem
 			cs = settingsWindow.GetComponent<CurrentSettingsValues>();
 
 			if (Application.platform == RuntimePlatform.WebGLPlayer && ClearPlayerPrefs())
+			{
 				PlayerPrefs.DeleteAll();
+				PlayerPrefs.Save();
+            }
 
             lastWidth = Screen.width;
             lastHeight = Screen.height;
 
             LoadPlayerPrefs();
-			SaveParameters();
+            SaveParameters();
 
             f_allTexts.addEntryCallback(delegate (GameObject go) { SyncColor_Text(go); });
 			f_allTexts.addEntryCallback(SyncSpacing_Text);
@@ -284,9 +287,9 @@ public class SettingsManager : FSystem
 	{
 		// Voir SyncLocalization pour la gestion de la langue
 		cs.values.currentSkillsRepository = PlayerPrefs.GetInt("skillsRepository", ds.defaultSkillsRepository);
-        cs.values.currentQuality = PlayerPrefs.GetInt("quality", ds.defaultQuality);
-		// définition de la taille de l'interface
-		cs.values.currentUIScale = PlayerPrefs.GetFloat("UIScale", ComputeUIScale());
+        cs.values.currentQuality = PlayerPrefs.GetInt("quality", QualitySettings.GetQualityLevel()); // si la qualité n'est pas présent dans les PlayerPrefs on ne récupère pas le paramètre par défaut du DefaultSettingsValue (comme pour les autres paramètres) mais directement de la config Unity, en effet la qualité par défaut vient du build ASTC (Mobile - Low) vs DXT (DDesktop - Ultra), comme les playerPrefs sont stoqués sur le dispositif ça a du sens pour ce paramètre d'être dépendant du matériel et non du profil du joueur
+        // définition de la taille de l'interface
+        cs.values.currentUIScale = PlayerPrefs.GetFloat("UIScale", ComputeUIScale());
 		SyncCanvasScaler();
 		cs.values.currentWallTransparency = PlayerPrefs.GetInt("wallTransparency", ds.defaultWallTransparency);
 		cs.values.currentCameraTracking = PlayerPrefs.GetInt("cameraTracking", ds.defaultCameraTracking);
@@ -452,7 +455,7 @@ public class SettingsManager : FSystem
 		// Voir SyncLocalization pour la gestion de la langue
 		PlayerPrefs.SetInt("skillsRepository", cs.values.currentSkillsRepository);
         PlayerPrefs.SetInt("quality", cs.values.currentQuality);
-		PlayerPrefs.SetFloat("UIScale", cs.values.currentUIScale);
+        PlayerPrefs.SetFloat("UIScale", cs.values.currentUIScale);
 		PlayerPrefs.SetInt("wallTransparency", cs.values.currentWallTransparency);
 		PlayerPrefs.SetInt("cameraTracking", cs.values.currentCameraTracking);
 		PlayerPrefs.SetInt("animation", cs.values.currentAnimation);
@@ -549,7 +552,12 @@ public class SettingsManager : FSystem
 		if (newSettings != null)
 		{
 			settingsUpdated = true;
-			cs.values = newSettings;
+            // On traite le paramètre Quality différemment des autres paramètres, en effet ce paramètre est dépendant du dispositif et non du profil donc on sauvegarde le setting actuel...
+            int oldQuality = cs.values.currentQuality;
+			// ... on charge tous les settings...
+            cs.values = newSettings;
+			// ... et on restaure le paramètre Quality 
+			cs.values.currentQuality = oldQuality;
 			SaveParameters();
 			ApplySettings();
 		}
@@ -601,7 +609,6 @@ public class SettingsManager : FSystem
 	{
 		// Volontairement on ne reset pas la langue
 		cs.values.currentSkillsRepository = ds.defaultSkillsRepository;
-        cs.values.currentQuality = ds.defaultQuality;
         cs.values.currentUIScale = ComputeUIScale();
 		cs.values.currentWallTransparency = ds.defaultWallTransparency;
 		cs.values.currentCameraTracking = ds.defaultCameraTracking;

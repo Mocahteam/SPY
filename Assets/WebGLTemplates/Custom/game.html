@@ -1,6 +1,317 @@
 <!DOCTYPE html>
 <html lang="en-us">
 	<head>
+		<!-- =====================================================================
+		 Console overlay de debug — activée par ?debug dans l'URL
+		 https://spy.lip6.fr/...?debug          (ou &debug si d'autres paramètres)
+
+		 Ne pas déplacer plus bas pour ne pas manquer les premiers logs (détection
+		 ASTC, choix du build, erreurs de chargement du loader).
+
+		 Particularité : les logs sont recopiés dans sessionStorage et réaffichés
+		 après un rechargement. Quand WebKit tue l'onglet pour dépassement
+		 mémoire et relance la page, on retrouve les dernières lignes d'avant
+		 le crash, marquées par un séparateur.
+		 ===================================================================== -->
+		<script>
+		(function () {
+		  var params = new URLSearchParams(location.search);
+		  if (!params.has("debug")) return;
+
+		  var MAX_LINES   = 500;      // lignes conservées à l'écran et en session
+		  var MAX_CHARS   = 120000;   // garde-fou quota sessionStorage
+		  var STORE_KEY   = "debugOverlayLog";
+		  var FLUSH_MS    = 400;      // un crash brutal n'émet aucun événement :
+									  // on persiste périodiquement, pas sur pagehide
+
+		  var lines = [];             // { t, level, msg }
+		  var dirty = false;
+		  var box, pre, heapEl;
+
+		  // ---------- Persistance ------------------------------------------------
+
+		  function loadPrevious() {
+			try {
+			  var raw = sessionStorage.getItem(STORE_KEY);
+			  if (!raw) return;
+			  sessionStorage.removeItem(STORE_KEY);   // consommé une seule fois
+			  var prev = JSON.parse(raw);
+			  if (!prev || !prev.length) return;
+			  lines = prev.slice(-MAX_LINES);
+			  lines.push({ t: ts(), level: "mark",
+						   msg: "═══ RECHARGEMENT DE LA PAGE — ce qui précède date de la session précédente ═══" });
+			} catch (e) { /* mode privé Safari : sessionStorage indisponible */ }
+		  }
+
+		  function flush() {
+			if (!dirty) return;
+			dirty = false;
+			try {
+			  var data = lines.slice(-MAX_LINES);
+			  var json = JSON.stringify(data);
+			  while (json.length > MAX_CHARS && data.length > 20) {
+				data = data.slice(Math.ceil(data.length / 4));
+				json = JSON.stringify(data);
+			  }
+			  sessionStorage.setItem(STORE_KEY, json);
+			} catch (e) { /* quota ou mode privé : on continue sans persistance */ }
+		  }
+
+		  // ---------- Capture ----------------------------------------------------
+
+		  function ts() {
+			var d = new Date();
+			return ("0" + d.getMinutes()).slice(-2) + ":" +
+				   ("0" + d.getSeconds()).slice(-2) + "." +
+				   ("00" + d.getMilliseconds()).slice(-3);
+		  }
+
+		  function stringify(a) {
+			if (typeof a === "string") return a;
+			if (a instanceof Error) return a.stack || (a.name + ": " + a.message);
+			try { return JSON.stringify(a); } catch (e) { return String(a); }
+		  }
+
+		  function push(level, args) {
+			var msg = Array.prototype.map.call(args, stringify).join(" ");
+			lines.push({ t: ts(), level: level, msg: msg });
+			if (lines.length > MAX_LINES) lines.splice(0, lines.length - MAX_LINES);
+			dirty = true;
+			render();
+		  }
+
+		  ["log", "info", "warn", "error", "debug"].forEach(function (lvl) {
+			var original = console[lvl] ? console[lvl].bind(console) : function () {};
+			console[lvl] = function () { original.apply(null, arguments); push(lvl, arguments); };
+		  });
+
+		  // Erreurs JS et ressources manquantes (un <script> ou un .wasm en 404
+		  // ne passe pas par console.error, seulement par cet écouteur en capture)
+		  window.addEventListener("error", function (e) {
+			if (e.target && e.target !== window && e.target.src){
+			  var tag = e.target.tagName.toLowerCase();
+			  var id  = e.target.id ? "#" + e.target.id : "";
+			  push("error", ["RESSOURCE NON CHARGÉE <" + tag + id + "> : " + e.target.src]);
+			}
+			else
+			  push("error", [(e.message || "Erreur") + "  @ " +
+							 (e.filename || "?") + ":" + (e.lineno || "?")]);
+		  }, true);
+
+		  window.addEventListener("unhandledrejection", function (e) {
+			push("error", ["PROMESSE REJETÉE : " + stringify(e.reason)]);
+		  });
+
+		  // ---------- Interface --------------------------------------------------
+
+		  var COLORS = { log: "#d8d8d8", info: "#7fc9ff", debug: "#9aa0a6",
+						 warn: "#ffcc66", error: "#ff7b72", mark: "#ff9ed8" };
+
+		  function build() {
+			box = document.createElement("div");
+			box.id = "debug-overlay";
+			box.style.cssText = [
+			  "position:fixed", "left:0", "right:0", "bottom:0", "z-index:2147483647",
+			  "max-height:45vh", "display:flex", "flex-direction:column",
+			  "background:rgba(12,12,14,.92)", "color:#d8d8d8",
+			  "font:11px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace",
+			  "border-top:1px solid #444",
+			  "padding-bottom:env(safe-area-inset-bottom,0px)"
+			].join(";");
+
+			var bar = document.createElement("div");
+			bar.style.cssText = "display:flex;gap:6px;align-items:center;padding:6px;" +
+								"background:#1b1b1f;flex:0 0 auto";
+
+			heapEl = document.createElement("span");
+			heapEl.style.cssText = "flex:1;color:#8fd98f;font-weight:600";
+			heapEl.textContent = "console";
+			bar.appendChild(heapEl);
+
+			[["Copier", copyAll], ["Partager", shareAll], ["Vider", clearAll], ["Réduire", toggle]]
+			  .forEach(function (b) {
+				var el = document.createElement("button");
+				el.textContent = b[0];
+				el.style.cssText = "min-height:32px;padding:0 12px;font-size:12px;" +
+								   "background:#33343a;color:#eee;border:1px solid #55565e;" +
+								   "border-radius:5px";
+				el.onclick = b[1];
+				bar.appendChild(el);
+			  });
+
+			pre = document.createElement("div");
+			pre.style.cssText = "overflow:auto;-webkit-overflow-scrolling:touch;" +
+								"padding:6px 8px;white-space:pre-wrap;word-break:break-word";
+
+			box.appendChild(bar);
+			box.appendChild(pre);
+			document.body.appendChild(box);
+		  }
+
+		  var collapsed = false;
+		  function toggle() {
+			collapsed = !collapsed;
+			pre.style.display = collapsed ? "none" : "block";
+			box.lastChild.previousSibling.lastChild.textContent = collapsed ? "Ouvrir" : "Réduire";
+		  }
+
+		  function clearAll() {
+			lines = []; dirty = true; render();
+		  }
+
+		  function logText() {
+			return lines.map(function (l) {
+				return l.t + " [" + l.level + "] " + l.msg;
+			}).join("\n");
+		  }
+
+		  // Retour visuel : sans lui, impossible de savoir quelle voie a échoué.
+		  function flash(button, msg) {
+			var old = button.textContent;
+			button.textContent = msg;
+			setTimeout(function () { button.textContent = old; }, 1500);
+		  }
+
+		  function copyAll(ev) {
+			var btn = ev.currentTarget;
+			var txt = logText();
+
+			// Voie 1 : API moderne. Disponible sur iOS 13.4+, exige HTTPS et
+			// un geste utilisateur. L'appel doit être SYNCHRONE dans le
+			// gestionnaire de clic : pas d'await avant lui.
+			if (navigator.clipboard && window.isSecureContext) {
+				navigator.clipboard.writeText(txt).then(
+					function () { flash(btn, "Copié"); },
+					function () { legacyCopy(txt, btn); }
+				);
+				return;
+			}
+			legacyCopy(txt, btn);
+		  }
+
+		  function legacyCopy(txt, btn) {
+			var ta = document.createElement("textarea");
+			ta.value = txt;
+			ta.readOnly = true;              // empêche l'ouverture du clavier iOS
+			ta.contentEditable = "true";     // sans quoi iOS refuse la sélection
+
+			// La zone doit être RENDUE : opacity:0 ou display:none la rendent
+			// inéligible à la copie sur iOS. 0.01 suffit à la rendre valide.
+			// font-size:16px évite le zoom automatique de Safari.
+			ta.style.cssText = "position:fixed;left:0;bottom:0;width:1px;height:1px;" +
+							   "font-size:16px;opacity:0.01;border:0;padding:0;" +
+							   "-webkit-user-select:text;user-select:text";
+			document.body.appendChild(ta);
+
+			// .select() ne marche pas sur iOS : il faut une Range explicite.
+			var range = document.createRange();
+			range.selectNodeContents(ta);
+			var sel = window.getSelection();
+			sel.removeAllRanges();
+			sel.addRange(range);
+			ta.setSelectionRange(0, txt.length);
+
+			var ok = false;
+			try { ok = document.execCommand("copy"); } catch (e) {}
+
+			sel.removeAllRanges();
+			document.body.removeChild(ta);
+			flash(btn, ok ? "Copié" : "Échec");
+		  }
+
+		  // Voie la plus fiable sur iPad : la feuille de partage native.
+		  // Permet d'envoyer les logs par AirDrop, Mail ou Notes en deux gestes.
+		  function shareAll(ev) {
+			var btn = ev.currentTarget;
+			var txt = logText();
+
+			try {
+				var file = new File([txt], "spy-console.txt", { type: "text/plain" });
+				if (navigator.canShare && navigator.canShare({ files: [file] })) {
+					navigator.share({ files: [file], title: "Console SPY" })
+						.catch(function () { downloadAll(btn, txt); });
+					return;
+				}
+			} catch (e) { /* File ou canShare indisponible */ }
+
+			if (navigator.share) {
+				navigator.share({ title: "Console SPY", text: txt })
+					.catch(function () { downloadAll(btn, txt); });
+				return;
+			}
+			downloadAll(btn, txt);
+		  }
+
+		  function downloadAll(btn, txt) {
+			var blob = new Blob([txt || logText()], { type: "text/plain" });
+			var url  = URL.createObjectURL(blob);
+			var a = document.createElement("a");
+			a.href = url;
+			a.download = "spy-console.txt";
+			document.body.appendChild(a);
+			a.click();
+			setTimeout(function () {
+				URL.revokeObjectURL(url);
+				document.body.removeChild(a);
+			}, 2000);
+			if (btn) flash(btn, "Fichier");
+		  }
+
+		  var pending = false;
+		  function render() {
+			if (!pre || pending) return;
+			pending = true;
+			requestAnimationFrame(function () {
+			  pending = false;
+			  var atBottom = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 40;
+			  pre.innerHTML = lines.map(function (l) {
+				var safe = l.msg.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+				return '<div style="color:' + (COLORS[l.level] || "#ccc") + '">' +
+					   '<span style="color:#6b6b73">' + l.t + '</span> ' + safe + '</div>';
+			  }).join("");
+			  if (atBottom) pre.scrollTop = pre.scrollHeight;
+			});
+		  }
+
+		  // ---------- Compteur de tas Unity --------------------------------------
+		  // Nécessite d'exposer l'instance : dans .then(), vérifier
+		  //     window.unityInstance = unityInstance;
+		  function heapMeter() {
+			var m = null;
+			try { m = (window.unityInstance && window.unityInstance.Module) || window.Module; } catch (e) {}
+			var mb = (m && m.HEAP8) ? (m.HEAP8.byteLength / 1048576).toFixed(0) + " Mo" : "–";
+			heapEl.textContent = "tas Unity : " + mb;
+		  }
+
+		  // ---------- Démarrage --------------------------------------------------
+
+		  loadPrevious();
+
+		  function start() {
+			build();
+			render();
+			setInterval(flush, FLUSH_MS);
+			setInterval(heapMeter, 1000);
+
+			console.log("— overlay actif —  " + navigator.userAgent);
+			var c = document.createElement("canvas");
+			var g = c.getContext("webgl2") || c.getContext("webgl");
+			if (g) {
+			  console.log("WebGL : " + (c.getContext("webgl2") ? "2.0" : "1.0") + "  |  " +
+						  (g.getSupportedExtensions() || [])
+							.filter(function (e) { return e.indexOf("compressed") !== -1; })
+							.join(", "));
+			  var lose = g.getExtension("WEBGL_lose_context");
+			  if (lose) lose.loseContext();
+			} else {
+			  console.error("Aucun contexte WebGL disponible");
+			}
+		  }
+
+		  if (document.body) start();
+		  else document.addEventListener("DOMContentLoaded", start);
+		})();
+		</script>
 		<meta charset="utf-8">
 		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
 		<title>SPY</title>
@@ -236,55 +547,48 @@
 
 		var version = {{{ JSON.stringify(PRODUCT_VERSION) }}};
 
-		// choose the data file based on whether there's support for the ASTC texture compression format
-		// default use DXT
-		var dataFile = "/WebGL_Desktop(DXT)"+version+".data.unityweb";
-		// check if ASTC is supported                                  
-		var c = document.createElement("canvas");                                 
-		var gl = c.getContext("webgl");                                      
-		var gl2 = c.getContext("webgl2");                                    
-		if ((gl && gl.getExtension('WEBGL_compressed_texture_astc')) || (gl2 &&   
-			  gl2.getExtension('WEBGL_compressed_texture_astc'))) {             
-			dataFile = "/WebGL_Mobile(ASTC)"+version+".data.unityweb";
-		}
-		
-		// log which webgl version is used
-		if (!gl2) {
-		  if (typeof WebGL2RenderingContext !== 'undefined') {
-			console.log('your browser appears to support WebGL2 but it might be disabled. Try updating your OS and/or video card drivers');
-		  } else {
-			if (!gl)
-				console.log('your browser has no WebGL1 or WebGL2 support at all'); 
-			else
-				console.log('your browser has no WebGL2 support but has WebGL1'); 
+		function hasASTC() {
+		  for (const type of ["webgl2", "webgl"]) {
+			const c  = document.createElement("canvas");
+			const gl = c.getContext(type);
+			if (!gl) continue;
+			const ok = !!gl.getExtension("WEBGL_compressed_texture_astc");
+			// libérer le contexte : iOS limite le nombre de contextes WebGL simultanés
+			const lose = gl.getExtension("WEBGL_lose_context");
+			if (lose) lose.loseContext();
+			if (ok) return true;
 		  }
-		} else {
-		  console.log('webgl2 works!');
+		  return false;
 		}
 		
-		var buildUrl = version + "/Build";
-		var loaderUrl = buildUrl + "/WebGL_Desktop(DXT)"+version+".loader.js";
-		console.log("Loading: "+buildUrl+dataFile);
+		// choose the data file based on whether there's support for the ASTC texture compression format
+		var buildName = hasASTC() ? "WebGL_Mobile(ASTC)" : "WebGL_Desktop(DXT)";
+		var buildUrl  = version + "/Build";
+		var prefix    = buildUrl + "/" + buildName + version;
+
+		var loaderUrl = prefix + ".loader.js";
 		var config = {
-			dataUrl: buildUrl + dataFile,
-			frameworkUrl: buildUrl + "/WebGL_Desktop(DXT)"+version+".framework.js.unityweb",
+		  dataUrl:      prefix + ".data.unityweb",
+		  frameworkUrl: prefix + ".framework.js.unityweb",
 #if USE_THREADS
-			workerUrl: buildUrl + "/{{{ WORKER_FILENAME }}}",
+		  workerUrl: buildUrl + "/{{{ WORKER_FILENAME }}}",
 #endif
 #if USE_WASM
-			codeUrl: buildUrl + "/WebGL_Desktop(DXT)"+version+".wasm.unityweb",
+		  codeUrl: prefix + ".wasm.unityweb",
 #endif
 #if SYMBOLS_FILENAME
-			symbolsUrl: buildUrl + "/{{{ SYMBOLS_FILENAME }}}",
+		  symbolsUrl: buildUrl + "/{{{ SYMBOLS_FILENAME }}}",
 #endif
-			streamingAssetsUrl: version + "/StreamingAssets",
-			companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
-			productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
-			productVersion: version,
-			showBanner: unityShowBanner,
-			autoSyncPersistentDataPath: true,
+		  streamingAssetsUrl: version + "/StreamingAssets",
+		  companyName: "SorbonneUniversity",
+		  productName: "Spy",
+		  productVersion: version,
+		  showBanner: unityShowBanner,
+		  autoSyncPersistentDataPath: true,
 		};
 
+		console.log("Build sélectionné : " + buildName);
+		
 		// By default Unity keeps WebGL canvas render target size matched with
 		// the DOM size of the canvas element (scaled by window.devicePixelRatio)
 		// Set this to false if you want to decouple this synchronization from
@@ -484,7 +788,9 @@
 		
 		function stopSound(){
 			var playback = document.getElementById("playback");
-			playback.src = "";
+			playback.pause();
+			playback.removeAttribute("src");
+			playback.load();
 		}
 		
 		function setCinematic(url){
@@ -510,7 +816,7 @@
 		function stopCinematic(){
 			var cinematic = document.getElementById("cinematic");
 			cinematic.pause();
-			cinematic.src = "";
+			cinematic.removeAttribute("src");
 			cinematic.load();
 			var viewport = document.getElementById("video-container");
 			viewport.classList.add("visually-hidden");
