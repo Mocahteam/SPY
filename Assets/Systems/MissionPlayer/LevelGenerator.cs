@@ -47,6 +47,7 @@ public class LevelGenerator : FSystem {
 	public AssetReferenceGameObjectWrapper argo;
 
     private List<AsyncOperationHandle<GameObject>> objectHandles = new List<AsyncOperationHandle<GameObject>>();
+	private int asyncOperationCount = 0; // Nombre d'opérations asynchrones en cours (chargement des prefabs)
 
     [DllImport("__Internal")]
 	private static extern void HideHtmlLoadMissions(); // call javascript
@@ -252,6 +253,7 @@ public class LevelGenerator : FSystem {
 		yield return null;
 		yield return null;
         yield return null; // Pour attendre que les scripts soient bien chargés avant de lancer l'événement GameLoaded
+		yield return new WaitUntil(() => asyncOperationCount == 0); // On attend que toutes les opérations asynchrones soient terminées
         GameObjectManager.addComponent<GameLoaded>(MainLoop.instance.gameObject);
 	}
 
@@ -301,7 +303,8 @@ public class LevelGenerator : FSystem {
 
 	// Créer une entité agent ou robot et y associer un panel container
 	private void CreateEntity(string nameAgent, int gridX, int gridY, Direction.Dir direction, XmlNode xmlSrc, int skin){
-		AsyncOperationHandle<GameObject>? agentHandle = null;
+		asyncOperationCount++;
+        AsyncOperationHandle<GameObject>? agentHandle = null;
         switch (xmlSrc.Name)
         {
 			case "robot":
@@ -325,8 +328,9 @@ public class LevelGenerator : FSystem {
 	}
 
 	private void createEntityAsync(AsyncOperationHandle<GameObject> handle, string nameAgent, int gridX, int gridY, Direction.Dir direction, XmlNode xmlSrc)
-	{
-		if (handle.Status != AsyncOperationStatus.Succeeded)
+    {
+        asyncOperationCount--;
+        if (handle.Status != AsyncOperationStatus.Succeeded)
             return;
 
         GameObject entity = handle.Result;
@@ -392,11 +396,13 @@ public class LevelGenerator : FSystem {
 
 	private void CreateDoor(int gridX, int gridY, Direction.Dir orientation, int slotID, bool state)
     {
+		asyncOperationCount++;
         // Création asynchrone d'une porte, si on ne passe pas par ce fil, l'objet n'est pas chargé en mémoire et on économise des octets (important en WebGl)
         AsyncOperationHandle<GameObject> doorHandle = argo.doorPrefab.InstantiateAsync(LevelGO.transform.position + new Vector3(gridX * 3, 3, -gridY * 3), Quaternion.Euler(0, 0, 0), LevelGO.transform);
         // Une fois l'agent créé, on finit de l'initialiser
         doorHandle.Completed += (handle) =>
         {
+            asyncOperationCount--;
             if (handle.Status != AsyncOperationStatus.Succeeded)
                 return;
             GameObject door = handle.Result;
@@ -422,11 +428,12 @@ public class LevelGenerator : FSystem {
 		}
 		if (index >= gameData.decorationPrefabs.Count)
 			index = 0; // fallback to first decoration if not found
-
+		asyncOperationCount++;
         AsyncOperationHandle<GameObject> decorationHandle = gameData.decorationPrefabs[index].prefab.InstantiateAsync(LevelGO.transform.position + new Vector3(gridX * 3, 3, -gridY * 3), Quaternion.Euler(0, 0, 0), LevelGO.transform);
         // Une fois l'agent créé, on finit de l'initialiser
         decorationHandle.Completed += (handle) =>
         {
+            asyncOperationCount--;
             if (handle.Status != AsyncOperationStatus.Succeeded)
                 return;
             GameObject decoration = handle.Result;
@@ -441,11 +448,13 @@ public class LevelGenerator : FSystem {
 
 	private void CreateConsole(int gridX, int gridY, List<int> slotIDs, Direction.Dir orientation)
 	{
+		asyncOperationCount++;
         // Création asynchrone d'une console, si on ne passe pas par ce fil, l'objet n'est pas chargé en mémoire et on économise des octets (important en WebGl)
         AsyncOperationHandle<GameObject> activableHandle = argo.activableConsolePrefab.InstantiateAsync(LevelGO.transform.position + new Vector3(gridX * 3, 3, -gridY * 3), Quaternion.Euler(0, 0, 0), LevelGO.transform);
         // Une fois l'agent créé, on finit de l'initialiser
         activableHandle.Completed += (handle) =>
         {
+            asyncOperationCount--;
             if (handle.Status != AsyncOperationStatus.Succeeded)
                 return;
             GameObject activable = handle.Result;
@@ -458,19 +467,23 @@ public class LevelGenerator : FSystem {
         objectHandles.Add(activableHandle);
     }
 
-	private void CreateSpawnExit(int gridX, int gridY, bool type, bool hideExit = false){
-        AsyncOperationHandle<GameObject>? spawnExitHandle = null;
-        // Création asynchrone d'une console, si on ne passe pas par ce fil, l'objet n'est pas chargé en mémoire et on économise des octets (important en WebGl)
-        if (type)
-            spawnExitHandle = argo.teleporterSpawnPrefab.InstantiateAsync(LevelGO.transform.position + new Vector3(gridX * 3, 1.5f, -gridY * 3), Quaternion.Euler(-90, 0, 0), LevelGO.transform);
-        else
-            spawnExitHandle = argo.teleporterExitPrefab.InstantiateAsync(LevelGO.transform.position + new Vector3(gridX * 3, 1.5f, -gridY * 3), Quaternion.Euler(-90, 0, 0), LevelGO.transform);
+	private void CreateSpawnExit(int gridX, int gridY, bool type, bool hideExit = false) {
+		asyncOperationCount++;
+		AsyncOperationHandle<GameObject>? spawnExitHandle = null;
+		// Création asynchrone d'une console, si on ne passe pas par ce fil, l'objet n'est pas chargé en mémoire et on économise des octets (important en WebGl)
+		if (type)
+			spawnExitHandle = argo.teleporterSpawnPrefab.InstantiateAsync(LevelGO.transform.position + new Vector3(gridX * 3, 1.5f, -gridY * 3), Quaternion.Euler(-90, 0, 0), LevelGO.transform);
+		else
+			spawnExitHandle = argo.teleporterExitPrefab.InstantiateAsync(LevelGO.transform.position + new Vector3(gridX * 3, 1.5f, -gridY * 3), Quaternion.Euler(-90, 0, 0), LevelGO.transform);
 
-        if (!spawnExitHandle.HasValue)
+		if (!spawnExitHandle.HasValue) {
+			asyncOperationCount--;
             return;
+		}
 		// Une fois l'agent créé, on finit de l'initialiser
 		spawnExitHandle.Value.Completed += (handle) =>
-		{
+        {
+            asyncOperationCount--;
             if (handle.Status != AsyncOperationStatus.Succeeded)
                 return;
             GameObject spawnExit = handle.Result;
@@ -488,11 +501,13 @@ public class LevelGenerator : FSystem {
 	}
 
 	private void CreateCoin(int gridX, int gridY){
+		asyncOperationCount++;
         // Création asynchrone d'une pièce, si on ne passe pas par ce fil, l'objet n'est pas chargé en mémoire et on économise des octets (important en WebGl)
         AsyncOperationHandle<GameObject> coinHandle = argo.coinPrefab.InstantiateAsync(LevelGO.transform.position + new Vector3(gridX * 3, 3, -gridY * 3), Quaternion.Euler(90, 0, 0), LevelGO.transform);
         // Une fois l'agent créé, on finit de l'initialiser
         coinHandle.Completed += (handle) =>
         {
+			asyncOperationCount--;
             if (handle.Status != AsyncOperationStatus.Succeeded)
                 return;
             GameObject coin = handle.Result;

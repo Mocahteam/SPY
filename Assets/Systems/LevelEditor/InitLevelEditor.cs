@@ -17,9 +17,6 @@ public class InitLevelEditor : FSystem
 	private GameData gameData;
 
 	[DllImport("__Internal")]
-	private static extern bool IsMobileBrowser(); // call javascript
-
-	[DllImport("__Internal")]
 	private static extern void HideHtmlLoadMissions(); // call javascript
 
 	// Use to init system before the first onProcess call

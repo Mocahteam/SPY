@@ -52,7 +52,7 @@ public class SettingsManager : FSystem
 	public static SettingsManager instance;
 
 	[DllImport("__Internal")]
-	private static extern bool IsMobileBrowser(); // call javascript
+	private static extern bool IsMobileDevice(); // call javascript
 
 	[DllImport("__Internal")]
 	private static extern bool ClearPlayerPrefs(); // call javascript
@@ -98,7 +98,8 @@ public class SettingsManager : FSystem
 			if (Application.platform == RuntimePlatform.WebGLPlayer && ClearPlayerPrefs())
 			{
 				PlayerPrefs.DeleteAll();
-				PlayerPrefs.Save();
+                PlayerPrefs.Save();
+				Debug.Log("PlayerPrefs cleared");
             }
 
             lastWidth = Screen.width;
@@ -279,7 +280,7 @@ public class SettingsManager : FSystem
 
 	private float ComputeUIScale()
 	{
-        return (float)Math.Max(ds.defaultUIScale, Math.Round((float)Screen.width / 1280, 2)) * (Application.platform == RuntimePlatform.WebGLPlayer && IsMobileBrowser() ? 2 : 1); // do not reduce scale under defaultUIScale and multiply scale for definition higher than 1280. Sur mobile on multiplie l'echelle par deux
+        return (float)Math.Max(ds.defaultUIScale, Math.Round((float)Screen.width / 1280, 2)) * (Application.platform == RuntimePlatform.WebGLPlayer && IsMobileDevice() ? 2 : 1); // do not reduce scale under defaultUIScale and multiply scale for definition higher than 1280. Sur mobile on multiplie l'echelle par deux
     }
 
 	// lit les PlayerPrefs et initialise les currentSettingsValues
@@ -287,7 +288,17 @@ public class SettingsManager : FSystem
 	{
 		// Voir SyncLocalization pour la gestion de la langue
 		cs.values.currentSkillsRepository = PlayerPrefs.GetInt("skillsRepository", ds.defaultSkillsRepository);
-        cs.values.currentQuality = PlayerPrefs.GetInt("quality", QualitySettings.GetQualityLevel()); // si la qualité n'est pas présent dans les PlayerPrefs on ne récupère pas le paramètre par défaut du DefaultSettingsValue (comme pour les autres paramètres) mais directement de la config Unity, en effet la qualité par défaut vient du build ASTC (Mobile - Low) vs DXT (DDesktop - Ultra), comme les playerPrefs sont stoqués sur le dispositif ça a du sens pour ce paramètre d'être dépendant du matériel et non du profil du joueur
+
+        // Pour la qualité comme c'est dépendant du device et non du profil de l'utilisateur, on ne récupère pas la valeur par défaut du DefaultSettingsValue
+        // Si la qualité est présente dans les PlayerPrefs cela signifie que le jeu a déjà tourné sur ce device, donc on se repositionne sur la dernière qualité sélectionnée
+        // Si la qualité n'est pas définie c'est que le jeu n'a jamais tourné sur ce device (ou le paramètre "clear" a été utilisé dans l'url), on reset la qualité en fonction du device : Low sur mobile et Ultra sur desktop.
+        if (PlayerPrefs.HasKey("quality"))
+            Debug.Log("PlayerPrefs defined, use quality from PlayerPrefs");
+        else
+            Debug.Log("PlayerPrefs NOT defined, set default quality to " + (IsMobileDevice() ? "Mobile" : "Desktop"));
+        cs.values.currentQuality = PlayerPrefs.GetInt("quality", IsMobileDevice() ? 0 : 2);
+		Debug.Log("New quality level : " + cs.values.currentQuality);
+
         // définition de la taille de l'interface
         cs.values.currentUIScale = PlayerPrefs.GetFloat("UIScale", ComputeUIScale());
 		SyncCanvasScaler();
@@ -296,7 +307,7 @@ public class SettingsManager : FSystem
 		cs.values.currentAnimation = PlayerPrefs.GetInt("animation", ds.defaultAnimation);
 		cs.values.currentGameView = PlayerPrefs.GetInt("orthographicView", ds.defaultGameView);
 		cs.values.currentTooltipView = PlayerPrefs.GetInt("tooltipView", ds.defaultTooltipView);
-        cs.values.currentAutoHideTooltip = PlayerPrefs.GetInt("autoHideTooltip", Application.platform == RuntimePlatform.WebGLPlayer && IsMobileBrowser() ? 1 : ds.defaultAutoHideTooltip);
+        cs.values.currentAutoHideTooltip = PlayerPrefs.GetInt("autoHideTooltip", Application.platform == RuntimePlatform.WebGLPlayer && IsMobileDevice() ? 1 : ds.defaultAutoHideTooltip);
 
         cs.values.currentFont = PlayerPrefs.GetInt("font", ds.defaultFont);
 		cs.values.currentCaretWidth = PlayerPrefs.GetInt("caretWidth", ds.defaultCaretWidth);
@@ -607,7 +618,7 @@ public class SettingsManager : FSystem
 
     private void ResetParameters()
 	{
-		// Volontairement on ne reset pas la langue
+		// Volontairement on ne reset ni la langue ni la qualité
 		cs.values.currentSkillsRepository = ds.defaultSkillsRepository;
         cs.values.currentUIScale = ComputeUIScale();
 		cs.values.currentWallTransparency = ds.defaultWallTransparency;
@@ -919,7 +930,10 @@ public class SettingsManager : FSystem
 
     public void SetQualitySetting(int value)
 	{
-		QualitySettings.SetQualityLevel(value);
+
+        Debug.Log("Setting quality level to: " + value);
+
+        QualitySettings.SetQualityLevel(value);
 		cs.values.currentQuality = value;
 	}
 

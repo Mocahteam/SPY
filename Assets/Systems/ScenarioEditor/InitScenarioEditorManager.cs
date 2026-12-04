@@ -1,5 +1,4 @@
 using FYFY;
-using System.Runtime.InteropServices;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -8,9 +7,6 @@ public class InitScenarioEditorManager : FSystem
 	public Image miniView;
 
 	private GameData gameData;
-
-	[DllImport("__Internal")]
-	private static extern bool IsMobileBrowser(); // call javascript
 
 	// Use to init system before the first onProcess call
 	protected override void onStart()

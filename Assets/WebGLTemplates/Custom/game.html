@@ -453,9 +453,10 @@
 			else
 				lang = "en";
 		}
-		
+
 		// Ajout au document de fonctions pour pouvoir les appeler dans le plugin Unity
 		document.updateLang = updateLang;
+		document.isMobileDevice = isMobileDevice;
 		document.tryToCopy = tryToCopy;
 		document.sendToScreenReader = sendToScreenReader;
 		document.quitFullScreen = quitFullScreen;
@@ -470,7 +471,7 @@
 		document.getVideoHeight = getVideoHeight;
 		document.setVideoPosition = setVideoPosition;
 		document.kbLayout_Fetch = kbLayout_Fetch;
-		
+
 		document.updateLang(lang);
 
 		// Shows a temporary message banner/ribbon for a few seconds, or
@@ -481,24 +482,24 @@
 		// user.
 		function unityShowBanner(msg, type) {
 			function updateBannerVisibility() {
-			  warningBanner.style.display = warningBanner.children.length ? 'block' : 'none';
+				warningBanner.style.display = warningBanner.children.length ? 'block' : 'none';
 			}
 			var div = document.createElement('div');
 			div.innerHTML = msg;
 			warningBanner.appendChild(div);
 			if (type == 'error') div.style = 'background: red; padding: 10px;';
 			else {
-			  if (type == 'warning') div.style = 'background: yellow; padding: 10px;';
-			  setTimeout(function() {
-				warningBanner.removeChild(div);
-				updateBannerVisibility();
-			  }, 5000);
+				if (type == 'warning') div.style = 'background: yellow; padding: 10px;';
+				setTimeout(function() {
+					warningBanner.removeChild(div);
+					updateBannerVisibility();
+				}, 5000);
 			}
 			updateBannerVisibility();
 		}
-		
+
 		var alreadyNotified = false;
-		
+
 		// Cette fonction est nécessaire pour que la synthèse vocale fonctionne sur iPhone. Il faut qu'une première "utterance" soit jouée directement sur le click de l'utilisateur. Donc on joue une "utterance" vide
 		function initSound(cb_TTS){
 			if (cb_TTS.checked == true){
@@ -546,23 +547,9 @@
 		// End TTS section
 
 		var version = {{{ JSON.stringify(PRODUCT_VERSION) }}};
-
-		function hasASTC() {
-		  for (const type of ["webgl2", "webgl"]) {
-			const c  = document.createElement("canvas");
-			const gl = c.getContext(type);
-			if (!gl) continue;
-			const ok = !!gl.getExtension("WEBGL_compressed_texture_astc");
-			// libérer le contexte : iOS limite le nombre de contextes WebGL simultanés
-			const lose = gl.getExtension("WEBGL_lose_context");
-			if (lose) lose.loseContext();
-			if (ok) return true;
-		  }
-		  return false;
-		}
 		
-		// choose the data file based on whether there's support for the ASTC texture compression format
-		var buildName = hasASTC() ? "WebGL_Mobile(ASTC)" : "WebGL_Desktop(DXT)";
+		// choose the data file based on whether there's support for the ASTC/DXT/ETC2 texture compression format
+		var buildName = "WebGL("+detectTextureFormat()+")";
 		var buildUrl  = version + "/Build";
 		var prefix    = buildUrl + "/" + buildName + version;
 
@@ -596,8 +583,7 @@
 		// the canvas DOM size and WebGL render target sizes yourself.
 		// config.matchWebGLToCanvasSize = false;
 		
-		var isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-		if (isMobile) {
+		if (isMobileDevice()) {
 			unityShowBanner(lang == "fr" ? "Certains dispositifs mobiles peuvent manquer de mémoire pour charger le jeu. Tentative de chargement : Veuillez patienter, chargement en cours...<br><br>Conseil&nbsp;: Tenez votre appareil en mode paysage." : "Some mobile devices could have low memory to load the game. Try to load: please wait, loading...<br><br>Advice: Hold your device in landscape mode.");
 			var meta = document.createElement('meta');
 			meta.name = 'viewport';
@@ -680,7 +666,7 @@
 				var isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
 				if (isSafari)
 					msg += lang == "fr" ? "\nEssayer d'utiliser le navigateur Chrome ou Firefox" : "\nTry to use Chrome or Fiferox";
-				else if (isMobile)
+				else if (isMobileDevice())
 					msg += lang == "fr" ? "\nVotre dispositif mobile ne contient peut être pas assez de mémoire pour charger le jeu, essayer de recharger la page depuis un ordinateur avec le navigateur Chrome ou Firefox de préférence." : "\nYour mobile device seems to not contains enough memory to load the game, try to reload the page on a computer with Chrome or Firefox.";
 				else
 					msg += lang == "fr" ? "\nEssayez de rafraîchir la page..." : "\nTry to reload the page...";
@@ -715,6 +701,73 @@
 			var rect = canvas.getBoundingClientRect();
 			canvas.style.height = (window.innerHeight-rect.top-4)+"px";
         }
+		
+		function isMobileDevice() {
+			// 1. Détection par User-Agent
+			const userAgentMobile =
+				/Android|iPhone|iPod|iPad|Mobile/i.test(navigator.userAgent);
+
+			// 2. Détection des iPad récents qui se présentent comme des Mac
+			const isIPad =
+				navigator.platform === "MacIntel" &&
+				navigator.maxTouchPoints > 1;
+
+			// 3. Détection d'un écran tactile et compact
+			const hasTouchAndSmallScreen =
+				navigator.maxTouchPoints > 1 &&
+				window.matchMedia("(max-width: 1024px)").matches;
+
+			return userAgentMobile || isIPad || hasTouchAndSmallScreen;
+		}
+		
+		/**
+		 * Détermine le build Unity WebGL à charger selon les formats de compression
+		 * de texture supportés par le GPU / navigateur.
+		 *
+		 * Ordre de priorité :
+		 *   1. ASTC : meilleure qualité/taille (mobiles récents, Mac Apple Silicon)
+		 *   2. DXT  : S3TC/BC (ordinateurs Windows/Linux/Mac Intel)
+		 *   3. ETC2 : ETC2 (Android plus anciens)
+		 *
+		 * @returns {"ASTC" | "DXT" | "ETC2"}
+		 */
+		function detectTextureFormat() {
+		  const canvas = document.createElement("canvas");
+		  const gl =
+			canvas.getContext("webgl2") ||
+			canvas.getContext("webgl") ||
+			canvas.getContext("experimental-webgl");
+
+		  // Pas de WebGL du tout : on se rabat sur une valeur par défaut selon l'appareil
+		  if (!gl) {
+			return isMobileDevice() ? "ASTC" : "DXT";
+		  }
+
+		  const has = (...names) => names.some((n) => gl.getExtension(n) !== null);
+
+		  const supportsASTC = has(
+			"WEBGL_compressed_texture_astc",
+			"WEBKIT_WEBGL_compressed_texture_astc"
+		  );
+		  const supportsDXT = has(
+			"WEBGL_compressed_texture_s3tc",
+			"WEBKIT_WEBGL_compressed_texture_s3tc",
+			"MOZ_WEBGL_compressed_texture_s3tc"
+		  );
+		  const supportsETC2 = has("WEBGL_compressed_texture_etc");
+
+		  // Libère le contexte WebGL de test pour ne pas en consommer un pour rien
+		  const lose = gl.getExtension("WEBGL_lose_context");
+		  if (lose) lose.loseContext();
+
+		  if (supportsASTC) return "ASTC";
+		  if (supportsDXT) return "DXT";
+		  if (supportsETC2) return "ETC2";
+
+		  // Aucun format reconnu : Unity décompressera les textures côté CPU,
+		  // on choisit le build le plus probable selon l'appareil.
+		  return isMobileDevice() ? "ASTC" : "DXT";
+		}
 		
 		function updateLang(newLang){
 			lang = newLang;

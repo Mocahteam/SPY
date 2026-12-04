@@ -34,8 +34,8 @@ mergeInto(LibraryManager.library, {
 		button.disabled = false;
 	},
   
-	IsMobileBrowser: function () {
-		return (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent));
+	IsMobileDevice: function () {
+		return document.isMobileDevice();
 	},
 	
     DownloadLevel: function (uri) {
