@@ -185,14 +185,14 @@ public class CameraSystem : FSystem {
 			UnfocusAgent();
 		}
 		// Zoom with scroll wheel only if UI element is not focused
-		else if ((Mouse.current.scroll.y.value < 0 && f_UIfocused.Count == 0) || UI_zoomValue > 0) // Zoom out
+		else if (Mouse.current != null && ((Mouse.current.scroll.y.value < 0 && f_UIfocused.Count == 0) || UI_zoomValue > 0)) // Zoom out
 		{
 			if (UI_zoomValue > 0)
 				ZoomOut(UI_zoomValue);
 			else
 				ZoomOut(2);
 		}
-		else if ((Mouse.current.scroll.y.value > 0 && f_UIfocused.Count == 0) || UI_zoomValue < 0) // Zoom in
+		else if (Mouse.current != null && ((Mouse.current.scroll.y.value > 0 && f_UIfocused.Count == 0) || UI_zoomValue < 0)) // Zoom in
 		{
 			if (UI_zoomValue < 0)
 				ZoomIn(-UI_zoomValue);
