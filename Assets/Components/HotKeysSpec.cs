@@ -17,9 +17,6 @@ public class HotKeySpec
     public InputActionReference inputAction;
     public string inputActionName;
     public List<UITrigger> UItriggers;
-
-    [HideInInspector]
-    public bool hasModifier;
 }
 public class HotKeysSpec : MonoBehaviour
 {

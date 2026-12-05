@@ -295,8 +295,8 @@ public class SettingsManager : FSystem
         if (PlayerPrefs.HasKey("quality"))
             Debug.Log("PlayerPrefs defined, use quality from PlayerPrefs");
         else
-            Debug.Log("PlayerPrefs NOT defined, set default quality to " + (IsMobileDevice() ? "Mobile" : "Desktop"));
-        cs.values.currentQuality = PlayerPrefs.GetInt("quality", IsMobileDevice() ? 0 : 2);
+            Debug.Log("PlayerPrefs NOT defined, set default quality to " + (Application.platform == RuntimePlatform.WebGLPlayer && IsMobileDevice() ? "Mobile" : "Desktop"));
+        cs.values.currentQuality = PlayerPrefs.GetInt("quality", Application.platform == RuntimePlatform.WebGLPlayer && IsMobileDevice() ? 0 : 2);
 		Debug.Log("New quality level : " + cs.values.currentQuality);
 
         // définition de la taille de l'interface

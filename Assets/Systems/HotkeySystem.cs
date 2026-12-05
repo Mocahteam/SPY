@@ -51,10 +51,6 @@ public class HotkeySystem : FSystem
 
 	protected override void onStart()
 	{
-		// Récupération des inputActions à partir des clés définies dans l'inspector (voir composant HotKeysSpec)
-		foreach (HotKeySpec hotkey in hotKeys.spec)
-			hotkey.hasModifier = HasModifier(hotkey.inputAction.action);
-
 		cancel_act = InputSystem.actions.FindAction("Cancel");
 		exitWebGL_act = InputSystem.actions.FindAction("ExitWebGL");
 
@@ -201,23 +197,12 @@ public class HotkeySystem : FSystem
 			return;
 		}
 
-        // Gestion en priorité des actions avec modificateurs
+        // Gestion des actions
         foreach (HotKeySpec hotKey in hotKeys.spec)
 		{
-			// Vérifier qu'on a un modifier
-			if (hotKey.hasModifier)
-				if (ProcessHotKeySpec(hotKey))
-					return;
+			if (ProcessHotKeySpec(hotKey))
+				return;
 		}
-
-        // Gestion dans un second temps des actions sans modificateurs
-        foreach (HotKeySpec hotKey in hotKeys.spec)
-        {
-			// Vérifier qu'il n'y a pas de modifier
-			if (!hotKey.hasModifier)
-				if (ProcessHotKeySpec(hotKey))
-					return;
-        }
 	}
 
 	private bool ProcessHotKeySpec(HotKeySpec hotKey)
