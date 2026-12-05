@@ -694,19 +694,8 @@
                 },
                 {
                     "name": "",
-                    "id": "ecbce0df-c2f4-477b-9859-ae67f21e8e52",
-                    "path": "<Pointer>/position",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": ";Touch",
-                    "action": "Point",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "",
                     "id": "fda3e220-422c-4883-bc97-b1b3c396b19a",
-                    "path": "<Touchscreen>/position",
+                    "path": "<Touchscreen>/touch*/position",
                     "interactions": "",
                     "processors": "",
                     "groups": "Touch",
@@ -738,19 +727,8 @@
                 },
                 {
                     "name": "",
-                    "id": "4f5ae2a4-6223-40e7-b32f-c160135b8e4c",
-                    "path": "<Pointer>/press",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": "Touch",
-                    "action": "Click",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "",
                     "id": "10178deb-eeea-4606-b243-decfd52d9fc2",
-                    "path": "<Touchscreen>/Press",
+                    "path": "<Touchscreen>/touch*/Press",
                     "interactions": "",
                     "processors": "",
                     "groups": ";Touch",
@@ -776,17 +754,6 @@
                     "interactions": "",
                     "processors": "",
                     "groups": ";Keyboard&Mouse",
-                    "action": "DoubleClick",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "",
-                    "id": "bbca98a9-9ed7-48ab-bbd6-938d3c0ef4c4",
-                    "path": "<Pointer>/press",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": ";Touch",
                     "action": "DoubleClick",
                     "isComposite": false,
                     "isPartOfComposite": false
@@ -820,17 +787,6 @@
                     "interactions": "",
                     "processors": "",
                     "groups": ";Keyboard&Mouse",
-                    "action": "ClickHold",
-                    "isComposite": false,
-                    "isPartOfComposite": false
-                },
-                {
-                    "name": "",
-                    "id": "65bb191f-d3c0-4331-a2a3-87a3e0b97662",
-                    "path": "<Pointer>/press",
-                    "interactions": "",
-                    "processors": "",
-                    "groups": ";Touch",
                     "action": "ClickHold",
                     "isComposite": false,
                     "isPartOfComposite": false
@@ -1490,7 +1446,7 @@
                     "path": "<Keyboard>/ctrl",
                     "interactions": "",
                     "processors": "",
-                    "groups": "",
+                    "groups": ";Keyboard&Mouse",
                     "action": "Undo",
                     "isComposite": false,
                     "isPartOfComposite": true
@@ -1501,7 +1457,7 @@
                     "path": "<Keyboard>/z",
                     "interactions": "",
                     "processors": "",
-                    "groups": "",
+                    "groups": ";Keyboard&Mouse",
                     "action": "Undo",
                     "isComposite": false,
                     "isPartOfComposite": true

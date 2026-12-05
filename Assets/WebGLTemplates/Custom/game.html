@@ -549,7 +549,8 @@
 		var version = {{{ JSON.stringify(PRODUCT_VERSION) }}};
 		
 		// choose the data file based on whether there's support for the ASTC/DXT/ETC2 texture compression format
-		var buildName = "WebGL("+detectTextureFormat()+")";
+		var textureFormat = detectTextureFormat();
+		var buildName = "WebGL("+textureFormat+")";
 		var buildUrl  = version + "/Build";
 		var prefix    = buildUrl + "/" + buildName + version;
 
@@ -566,7 +567,7 @@
 #if SYMBOLS_FILENAME
 		  symbolsUrl: buildUrl + "/{{{ SYMBOLS_FILENAME }}}",
 #endif
-		  streamingAssetsUrl: version + "/StreamingAssets",
+		  streamingAssetsUrl: version + "/StreamingAssets_" + textureFormat,
 		  companyName: "SorbonneUniversity",
 		  productName: "Spy",
 		  productVersion: version,
