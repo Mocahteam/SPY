@@ -418,14 +418,10 @@ function parseName(raw) {
   return m ? m[1] : raw;
 }
 
-// Normalise filePath: remove "Levels/" prefix and trailing ".xml"
-function normalizePath(fp) {
-  return fp.replace(/^Levels\//, '').replace(/\.xml$/, '').toLowerCase();
-}
-
-function normalizeStarKey(raw) {
+// Normalise filePath: remove "Levels/" prefix and trailing ".xml" or ".X.xml"
+function normalizePath(raw) {
   // keys from API look like "Levels\/Explorateur\/Niveau01.xml"
-  return raw.replace(/\\\//g, '/').replace(/^Levels\//, '').replace(/\.xml$/, '').toLowerCase();
+  return raw.replace(/\\\//g, '/').replace(/^Levels\//, '').replace(/\..*\.xml$|\.xml$/, '').toLowerCase();
 }
 
 function starsHTML(count) {
@@ -480,7 +476,7 @@ function renderSession(sessionId, data, idx) {
   // Normalize star keys
   const starsMap = {};
   for (const [k, v] of Object.entries(missionStars)) {
-    starsMap[normalizeStarKey(k)] = v;
+    starsMap[normalizePath(k)] = v;
   }
 
   // Build scenario cards
@@ -502,6 +498,7 @@ function renderSession(sessionId, data, idx) {
     for (let m = 0; m < sc.levels.length; m++) {
       const lv = sc.levels[m];
       const normKey = normalizePath(lv.filePath);
+	  console.log(normKey);
       const stars = starsMap[normKey] ?? 0;
       const played = stars > 0 || m < doneLevels;
       const mName = parseName(lv.missionName);
