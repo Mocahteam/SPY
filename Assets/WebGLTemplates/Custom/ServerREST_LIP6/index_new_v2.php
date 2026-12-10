@@ -53,7 +53,8 @@
  * ===================================================================== */
 
 	require_once "rest.php";
-	require __DIR__ . '/../../../lib/bdConnexionAndConfig.php'; # Chargement du fichier bdConnexion.php
+	require_once "competencies.php";	// moteur d'appariement compétence / niveau
+	require __DIR__ . '/../../../lib/bdConnexionAndConfig.php'; # Chargement du fichier bdConnexionAndConfig.php
 
 	class Rest_Api extends Rest_Rest {
 
@@ -132,6 +133,22 @@
 		private const RATELIMIT_GET_MISS = 1000;      // lectures d'un code INEXISTANT
 		private const RATELIMIT_POST     = 5000;      // sauvegardes
 		private const RATELIMIT_FETCH    = 3000;      // proxy ?file=
+		private const RATELIMIT_COMP     = 2000;      // analyse de compétences
+
+		// =============================================================
+		//  CONFIGURATION — service d'analyse de compétences
+		// =============================================================
+
+		// Référentiel de compétences. Même fichier que celui embarqué dans
+		// le client Unity (StreamingAssets/Competencies/), pour que le jeu
+		// et le service web ne puissent pas diverger.
+		// Surchargeable : define('SPY_REFERENTIAL_PATH', '...')
+		private const REFERENTIAL_PATH_DEFAULT = __DIR__ . '/../StreamingAssets/Competencies/competenciesReferential.json';
+
+		// Taille maximale du XML d'un niveau. Les niveaux du jeu font
+		// quelques dizaines de kilo-octets ; 2 Mio laisse une marge large
+		// tout en empêchant qu'un envoi démesuré sature la mémoire PHP.
+		private const MAX_LEVEL_SIZE = 2097152;       // 2 Mio
 
 		// =============================================================
 		//  CONFIGURATION — format des codes de session
@@ -154,7 +171,8 @@
 		// =============================================================
 
 		/**
-		 * Encode un dictionnaire pour Unity : un tableau vide doit donner {} et non []
+		 * Encode un dictionnaire pour Unity : un tableau vide doit donner {}
+		 * et non [].
 		 * (PHP 8 : count() sur une valeur non tableau lève une TypeError)
 		 */
 		private function encodeDict($value): string {
@@ -168,7 +186,8 @@
 		}
 
 		/**
-		 * PDO convertit false en '' : refusé par MySQL en mode strict pour une colonne entière
+		 * PDO convertit false en '' : refusé par MySQL en mode strict pour
+		 * une colonne entière.
 		 */
 		private function normalizeScalar($value){
 			if (is_bool($value)){
@@ -380,7 +399,18 @@
 			$method = $this->get_request_method();
 
 			if($method == "POST"){
-				$this->handlePost();
+				// Garde commune à tous les POST : refuser si le contenu
+				// n'est pas du type attendu
+				$contentType = $_SERVER["CONTENT_TYPE"] ?? '';
+				if(!str_contains($contentType, "application/x-www-form-urlencoded") && !str_contains($contentType, "application/json")){
+					$this->response('',406);
+					return;
+				}
+
+				if (isset($_GET['competencies']))
+					$this->handleCompetencies();   // analyse d'un niveau
+				else
+					$this->handlePost();           // sauvegarde de progression
 			}
 			else if($method == "GET"){
 				$this->handleGet();
@@ -395,13 +425,6 @@
 		// -------------------------------------------------------------
 
 		private function handlePost(): void {
-			// Refuser si le contenu n'est pas du type attendu
-			$contentType = $_SERVER["CONTENT_TYPE"] ?? '';
-			if(!str_contains($contentType, "application/x-www-form-urlencoded") && !str_contains($contentType, "application/json")){
-				$this->response('',406);
-				return;
-			}
-
 			$this->enforceLimit('post', self::RATELIMIT_POST);
 
 			// Le corps est du JSON brut : ne PAS le passer dans urldecode(),
@@ -540,6 +563,9 @@
 				else
 					$this->response($data, 200);
 			}
+			else if (isset($_GET['referentialList'])){
+				$this->getReferentialList();
+			}
 			else if (isset($_GET['file']) && is_string($_GET['file'])){
 				$this->proxyFile($_GET['file']);
 			}
@@ -612,6 +638,127 @@
 			$this->_content_type = 'application/octet-stream';
 			$this->_extra_headers['Content-Disposition'] = 'attachment';
 			$this->response($content, 200);
+		}
+
+		// =============================================================
+		//  SERVICE D'ANALYSE DE COMPÉTENCES
+		// =============================================================
+		//
+		// Externalisation de UtilityLobby.isCompetencyMatchWithLevel(),
+		// jusqu'ici enfermée dans le client Unity. Le jeu, l'éditeur de
+		// scénarios et les outils tiers partagent ainsi une seule
+		// implémentation, qui ne peut plus diverger d'une version à
+		// l'autre du client.
+		//
+		//   GET  ?referentialList
+		//        => { "referentials": [ { name, id, count }, ... ] }
+		//
+		//   POST ?competencies     corps JSON :
+		//        {
+		//          "referential": "SPY",       // nom du référentiel
+		//          "level": "<level>…</level>",// XML du niveau
+		//          "lang": "fr"                // facultatif : extrait la
+		//                                      // description localisée
+		//        }
+		//        => {
+		//             "referential": "SPY",
+		//             "competencies": [
+		//               { "key", "id", "parentKey", "description" },
+		//               ...
+		//             ]
+		//           }
+		//
+		// Seules les compétences qui correspondent au niveau sont
+		// renvoyées. Une compétence dont la règle est inévaluable est
+		// écartée et journalisée : une ligne de référentiel mal saisie ne
+		// fait pas échouer la requête entière.
+
+		private function referentialPath(): string {
+			return defined('SPY_REFERENTIAL_PATH') ? (string) SPY_REFERENTIAL_PATH : self::REFERENTIAL_PATH_DEFAULT;
+		}
+
+		private function getReferentialList(): void {
+			try {
+				$matcher = new CompetencyMatcher($this->referentialPath());
+				$this->response(json_encode(
+					['referentials' => $matcher->listReferentials()],
+					JSON_UNESCAPED_UNICODE
+				), 200);
+			} catch (RuntimeException $e) {
+				error_log('API SPY (référentiels) : ' . $e->getMessage());
+				$this->response('', 500);
+			}
+		}
+
+		private function handleCompetencies(): void {
+			$this->enforceLimit('competencies', self::RATELIMIT_COMP);
+
+			$body = $this->jsonToArray(file_get_contents('php://input'));
+			if (!is_array($body)){
+				$this->response(json_encode(['error' => 'malformed JSON body']), 400);
+				return;
+			}
+
+			$level = $body['level'] ?? null;
+			$name  = $body['referential'] ?? null;
+			$lang  = $body['lang'] ?? null;
+
+			$missing = [];
+			if (!is_string($level) || $level === '') $missing[] = 'level';
+			if (!is_string($name)  || $name  === '') $missing[] = 'referential';
+			if ($missing !== []){
+				$this->response(json_encode(['missing' => $missing]), 417);
+				return;
+			}
+
+			// Le XML est analysé en mémoire : sans plafond, un seul envoi
+			// suffirait à épuiser memory_limit.
+			if (strlen($level) > self::MAX_LEVEL_SIZE){
+				$this->response(json_encode(['error' => 'level too large', 'max' => self::MAX_LEVEL_SIZE]), 413);
+				return;
+			}
+
+			if ($lang !== null && (!is_string($lang) || preg_match('/^[a-zA-Z-]{2,10}$/', $lang) !== 1)){
+				$lang = null;   // code de langue douteux : on rend la description brute
+			}
+
+			$matcher = new CompetencyMatcher($this->referentialPath());
+
+			// Le référentiel est vérifié AVANT l'analyse, pour distinguer
+			// proprement « référentiel inconnu » (404) de « XML invalide »
+			// (400) sans avoir à interpréter un message d'erreur.
+			try {
+				$available = $matcher->listReferentials();
+			} catch (RuntimeException $e) {
+				error_log('API SPY (compétences) : ' . $e->getMessage());
+				$this->response('', 500);
+				return;
+			}
+
+			$known = false;
+			foreach ($available as $ref){
+				if (strcasecmp($ref['name'], $name) === 0){ $known = true; break; }
+			}
+			if (!$known){
+				// La liste est renvoyée : un outil tiers qui se trompe de
+				// nom obtient immédiatement les valeurs acceptées.
+				$this->response(json_encode([
+					'error'       => 'unknown referential',
+					'requested'   => $name,
+					'referentials'=> array_column($available, 'name'),
+				], JSON_UNESCAPED_UNICODE), 404);
+				return;
+			}
+
+			try {
+				$result = $matcher->evaluateLevel($level, $name, $lang);
+			} catch (RuntimeException $e) {
+				// Seul l'XML peut encore échouer à ce stade
+				$this->response(json_encode(['error' => $e->getMessage()], JSON_UNESCAPED_UNICODE), 400);
+				return;
+			}
+
+			$this->response(json_encode($result, JSON_UNESCAPED_UNICODE), 200);
 		}
 
 		/**
