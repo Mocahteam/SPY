@@ -5,8 +5,8 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Web;
 using System.Xml;
 using TMPro;
@@ -46,6 +46,15 @@ public class ConnexionManager : FSystem
 	private bool webGL_askToEnableSendSystem = false;
 	private bool cinematicPlayed = false;
 
+    /// <summary>Base32 Crockford : 32 symboles, sans I, L, O ni U.</summary>
+    private const string ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+    /// <summary>10 symboles × 5 bits = 50 bits d'entropie.</summary>
+    public const int LENGTH = 10;
+
+    /// <summary>Taille des groupes à l'affichage : "A1B2C 3D4E5".</summary>
+    private const int GROUP = 5;
+
     private string loadLevelWithURL = "";
 
 	[DllImport("__Internal")]
@@ -84,7 +93,7 @@ public class ConnexionManager : FSystem
 		// Reset user data
 		userData.birthYear = "-1";
 		userData.isTeacher = false;
-		userData.progression = new Dictionary<string, int>();
+        userData.progression = new Dictionary<string, int>();
 		userData.highScore = new Dictionary<string, int>();
 		userData.currentScenario = "";
 		userData.levelToContinue = -1;
@@ -436,59 +445,157 @@ public class ConnexionManager : FSystem
 		webGL_fileLoaded = webGL_fileToLoad;
 	}
 
-	private IEnumerator FindAvailableSessionId()
-	{
-		string sessionID = Environment.MachineName + "-" + DateTime.Now.ToString("yyyy.MM.dd.hh.mm.ss"); //Generate player name unique to each playing session (computer name + date)
+    /// <summary>
+    /// Tire un nouveau code. Jamais dérivé du nom de machine ni de l'heure.
+    /// </summary>
+    private string Generate()
+    {
+        byte[] bytes = GetRandomBytes(LENGTH);
 
-		string formatedString = String.Format("{0:X}", sessionID.GetHashCode());
-
-		logs.text = "";
-		progress.text = "0%";
-		while (true)
+        StringBuilder sb = new StringBuilder(LENGTH);
+        for (int i = 0; i < LENGTH; i++)
         {
-			// Make a request to check if this sessionId is already used
-			using (UnityWebRequest www = UnityWebRequest.Get("https://spy.lip6.fr/ServerREST_LIP6/index_new_v2.php?idSession=" + formatedString))
-			{
-				yield return www.SendWebRequest();
+            // 256 % 32 == 0 : le modulo n'introduit aucun biais.
+            sb.Append(ALPHABET[bytes[i] % 32]);
+        }
+        return sb.ToString();
+    }
 
-				if (www.result != UnityWebRequest.Result.Success)
-				{
-					logs.text = "<color=\"red\">" + Utility.getFormatedText(Utility.GetLocalizedString("FailedToCheckSessionCode"), formatedString) + "</color>\n" + logs.text;
-					Debug.Log(Utility.getFormatedText(Utility.GetLocalizedString("FailedToCheckSessionCode"), formatedString));
-					yield return new WaitForSeconds(2f);
-					if (webGL_fileLoaded < webGL_fileToLoad)
-						logs.text = "<color=\"orange\">" + Utility.getFormatedText(Utility.GetLocalizedString("RetryToCheckSessionCode"), formatedString) + "</color>\n" + logs.text;
-					forceLaunchButton.SetActive(true);
-				}
-				else
-				{
-					// If content is "", means this sessionId is available (no progression data associated to this sessionId)
-					if (www.downloadHandler.text == "")
-					{
-						webGL_fileLoaded++;
-						GBL_Interface.playerName = formatedString;
-						GBL_Interface.userUUID = formatedString;
+    private byte[] GetRandomBytes(int count)
+    {
+        byte[] bytes = new byte[count];
+        try
+        {
+            using (var rng = System.Security.Cryptography.RandomNumberGenerator.Create())
+            {
+                rng.GetBytes(bytes);
+                return bytes;
+            }
+        }
+        catch (Exception e)
+        {
+            // Repli : certaines versions d'IL2CPP/WebGL n'exposent pas de source
+            // cryptographique. Guid.NewGuid() reste un GUID v4, soit 122 bits
+            // d'aléa, largement au-dessus des 50 bits dont on a besoin ici.
+            Debug.LogWarning("SessionCode : source cryptographique indisponible, repli sur Guid.NewGuid() — " + e.Message);
 
-						foreach (GameObject sID in f_sessionId)
-							sID.GetComponent<TMP_Text>().text = string.Join(" ", formatedString.ToCharArray());
+            int filled = 0;
+            while (filled < count)
+            {
+                byte[] guid = Guid.NewGuid().ToByteArray();
+                int take = Math.Min(guid.Length, count - filled);
+                Array.Copy(guid, 0, bytes, filled, take);
+                filled += take;
+            }
+            return bytes;
+        }
+    }
 
-						// enregistrer cet ID dans la BD pour éviter les collisions
-						GameObjectManager.addComponent<SendUserData>(MainLoop.instance.gameObject);
-						break; // exit the loop
-					}
-					// means this sessionId is already used, try to find another in next iteration
-				}
-			}
-		}
-	}
+    /// <summary>
+    /// Normalise un code saisi par un joueur : majuscules, espaces et tirets
+    /// retirés, et confusions visuelles corrigées (O→0, I/L→1, U→V).
+    ///
+    /// Sans danger pour les anciens codes hexadécimaux : ils ne contiennent ni
+    /// O, ni I, ni L, ni U.
+    /// </summary>
+    private string Normalize(string input)
+    {
+        if (string.IsNullOrEmpty(input)) return string.Empty;
 
-	// See ButtonConnexion button in ConnexionPanel in ConnexionScene scene
-	public void GetProgression(TMP_InputField idSession)
+        StringBuilder sb = new StringBuilder(input.Length);
+        foreach (char raw in input.ToUpperInvariant())
+        {
+            if (char.IsWhiteSpace(raw) || raw == '-' || raw == '_') continue;
+
+            char c = raw;
+            if (c == 'O') c = '0';
+            else if (c == 'I' || c == 'L') c = '1';
+            else if (c == 'U') c = 'V';
+
+            if (ALPHABET.IndexOf(c) >= 0) sb.Append(c);
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>Mise en forme pour l'affichage : "A1B2C 3D4E5".</summary>
+    private string ForDisplay(string code)
+    {
+        if (string.IsNullOrEmpty(code)) return string.Empty;
+
+        StringBuilder sb = new StringBuilder(code.Length + code.Length / GROUP);
+        for (int i = 0; i < code.Length; i++)
+        {
+            if (i > 0 && i % GROUP == 0) sb.Append(' ');
+            sb.Append(code[i]);
+        }
+        return sb.ToString();
+    }
+
+    private IEnumerator FindAvailableSessionId()
+    {
+        // Le code ne dérive plus du nom de machine ni de l'heure : il est tiré
+        // aléatoirement (50 bits).
+        string formatedString = Generate();
+
+        logs.text = "";
+        progress.text = "0%";
+        while (true)
+        {
+            // Make a request to check if this sessionId is already used
+            using (UnityWebRequest www = UnityWebRequest.Get("https://spy.lip6.fr/ServerREST_LIP6/index_new_v2.php?idSession=" + formatedString))
+            {
+                yield return www.SendWebRequest();
+
+                if (www.result != UnityWebRequest.Result.Success)
+                {
+                    // 429 = plafond de requêtes atteint : inutile de marteler,
+                    // on attend plus longtemps avant de réessayer.
+                    long status = www.responseCode;
+                    float wait = (status == 429) ? 30f : 2f;
+
+                    logs.text = "<color=\"red\">" + Utility.getFormatedText(Utility.GetLocalizedString("FailedToCheckSessionCode"), formatedString) + "</color>\n" + logs.text;
+                    Debug.Log(Utility.getFormatedText(Utility.GetLocalizedString("FailedToCheckSessionCode"), formatedString));
+                    yield return new WaitForSeconds(wait);
+                    if (webGL_fileLoaded < webGL_fileToLoad)
+                        logs.text = "<color=\"orange\">" + Utility.getFormatedText(Utility.GetLocalizedString("RetryToCheckSessionCode"), formatedString) + "</color>\n" + logs.text;
+                    forceLaunchButton.SetActive(true);
+                }
+                else
+                {
+                    // If content is "", means this sessionId is available
+                    if (www.downloadHandler.text == "")
+                    {
+                        webGL_fileLoaded++;
+                        GBL_Interface.playerName = formatedString;
+                        GBL_Interface.userUUID = formatedString;
+
+                        foreach (GameObject sID in f_sessionId)
+                            sID.GetComponent<TMP_Text>().text = ForDisplay(formatedString);
+
+                        // enregistrer cet ID dans la BD pour éviter les collisions
+                        GameObjectManager.addComponent<SendUserData>(MainLoop.instance.gameObject);
+                        break; // exit the loop
+                    }
+
+                    // CORRECTIF : le code était calculé AVANT la boucle et n'était
+                    // jamais régénéré. Le commentaire annonçait « try to find
+                    // another in next iteration », mais la boucle réessayait
+                    // indéfiniment le même identifiant — boucle infinie garantie
+                    // en cas de collision. On en tire un nouveau.
+                    formatedString = Generate();
+                }
+            }
+        }
+    }
+
+    // See ButtonConnexion button in ConnexionPanel in ConnexionScene scene
+    public void GetProgression(TMP_InputField idSession)
 	{
 		webGL_fileToLoad = 1;
 		webGL_fileLoaded = 0;
-		string formatedString = idSession.text.ToUpper().Replace(" ", "");
-		formatedString = String.Concat(formatedString.Where(c => !Char.IsWhiteSpace(c)));
+        // Majuscules, espaces et tirets retirés, confusions visuelles corrigées
+        // (O→0, I/L→1, U→V). Sans effet sur les anciens codes hexadécimaux.
+        string formatedString = Normalize(idSession.text);
 
 		MainLoop.instance.StartCoroutine(GetProgressionWebRequest(formatedString));
 		MainLoop.instance.StartCoroutine(WaitLoadingData());
@@ -575,18 +682,21 @@ public class ConnexionManager : FSystem
 							if (!Int32.TryParse(tokens[3], out levelToContinue))
 								levelToContinue = -1;
 							userData.levelToContinue = levelToContinue;
-							userData.birthYear = tokens[4];
-							userData.isTeacher = tokens[5] == "1";
-							// Si le joueur n'a pas touché aux paramètres (pas d'import de settings et pas de modification via l'UI) on charge le jeu de paramètre de son profil, sinon on saute cette étape pour garder ces choix immédiats
-							if (tokens[6] != "{}" && !SettingsManager.instance.settingsUpdated)
+                            
+							// données personnelles qui ne sont pas servies par le serveur, donc on met une valeur par défaut. Mettre cette valeur par défaut ne gène pas le serveur pour une prochaine mise à jour du profil, car côté sereur si la valeur est définie déjà en base pour ces deux champs, elle est ignorée et non mise à jour. Autrement dit, ces deux champs sont définis lors de la création du profil et ne peuvent ensuite plus être modifiés dans le jeu.
+                            userData.birthYear = "hidden";
+                            userData.isTeacher = false;
+
+                            // Si le joueur n'a pas touché aux paramètres (pas d'import de settings et pas de modification via l'UI) on charge le jeu de paramètre de son profil, sinon on saute cette étape pour garder ces choix immédiats
+                            if (tokens[6] != "{}" && !SettingsManager.instance.settingsUpdated)
 							{
-								SettingsManager.instance.ImportSettings(tokens[6]); // => permet de mettre à jour les PlayerPrefs à partir des nouvelles valeurs de manière à ce qu'au chargement de la scène, les bons settings soient pris en compte
+								SettingsManager.instance.ImportSettings(tokens[4]); // => permet de mettre à jour les PlayerPrefs à partir des nouvelles valeurs de manière à ce qu'au chargement de la scène, les bons settings soient pris en compte
 							}
-							userData.unlockedAvatars = JsonConvert.DeserializeObject<List<int>>(tokens[7]);
+							userData.unlockedAvatars = JsonConvert.DeserializeObject<List<int>>(tokens[5]);
 							if (userData.unlockedAvatars == null)
 								userData.unlockedAvatars = new List<int>();
 							int avatarSelected;
-							if (!Int32.TryParse(tokens[8], out avatarSelected))
+							if (!Int32.TryParse(tokens[6], out avatarSelected))
 								avatarSelected = 2; // Le troisième est le robot non genré
 							userData.avatarSelected = avatarSelected;
 							userData.newAvatarAvailable = -1;
