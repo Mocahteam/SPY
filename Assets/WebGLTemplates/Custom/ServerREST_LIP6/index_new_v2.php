@@ -53,7 +53,8 @@
  * ===================================================================== */
 
 	require_once "rest.php";
-	require_once "competencies.php";	// moteur d'appariement compétence / niveau
+	require_once "competencies.php";		// moteur d'appariement compétence / niveau
+	require_once "competencyIndex.php";	// index précalculé mission -> compétences
 	require __DIR__ . '/../../../lib/bdConnexionAndConfig.php'; # Chargement du fichier bdConnexionAndConfig.php
 
 	class Rest_Api extends Rest_Rest {
@@ -149,6 +150,15 @@
 		// quelques dizaines de kilo-octets ; 2 Mio laisse une marge large
 		// tout en empêchant qu'un envoi démesuré sature la mémoire PHP.
 		private const MAX_LEVEL_SIZE = 2097152;       // 2 Mio
+
+		// Racine des missions livrées avec le jeu, balayée pour construire
+		// l'index. Surchargeable : define('SPY_LEVELS_DIR', '...')
+		private const LEVELS_DIR_DEFAULT = __DIR__ . '/../StreamingAssets/Levels';
+
+		// Emplacement de l'index calculé. Hors racine web : il est servi
+		// par PHP, il n'a pas à être joignable directement.
+		// Surchargeable : define('SPY_CACHE_DIR', '...')
+		private const CACHE_DIR_DEFAULT = __DIR__ . '/../../../var/spy-cache';
 
 		// =============================================================
 		//  CONFIGURATION — format des codes de session
@@ -396,6 +406,11 @@
 		// =============================================================
 
 		public function processApi(){
+			// Entretien opportuniste de l'index : toute requête, quelle
+			// qu'elle soit, est l'occasion de vérifier sa fraîcheur. Rien
+			// ne tourne en tâche de fond.
+			$this->scheduleIndexMaintenance();
+
 			$method = $this->get_request_method();
 
 			if($method == "POST"){
@@ -566,6 +581,9 @@
 			else if (isset($_GET['referentialList'])){
 				$this->getReferentialList();
 			}
+			else if (isset($_GET['competencyIndex'])){
+				$this->getCompetencyIndex();
+			}
 			else if (isset($_GET['file']) && is_string($_GET['file'])){
 				$this->proxyFile($_GET['file']);
 			}
@@ -588,6 +606,12 @@
 
 			try {
 				$bdd = getDb();
+				// BirthYear et IsTeacher ne sont PAS servis : ce sont des
+				// données personnelles de mineurs, et le client n'en a pas
+				// besoin pour reprendre une partie. Le serveur les conserve
+				// et les ignore à la mise à jour (voir handlePost), donc le
+				// client peut leur donner une valeur de remplissage sans
+				// risque d'écrasement.
 				$req = $bdd->prepare('SELECT Progression, HighScore, CurrentScenario, LevelToContinue, Settings, UnlockedAvatars, AvatarSelected FROM SPY WHERE ID = :id');
 				$req->execute(['id' => $sessionId]);
 				$result = '';
@@ -653,6 +677,32 @@
 		//   GET  ?referentialList
 		//        => { "referentials": [ { name, id, count }, ... ] }
 		//
+		//   GET  ?competencyIndex       index précalculé de TOUTES les
+		//                               missions livrées avec le jeu
+		//        => {
+		//             "generated": "2026-12-11T10:00:00+01:00",
+		//             "fingerprint": "…",
+		//             "levelCount": 109,
+		//             "levels": {
+		//               "Levels/Explorateur/Niveau03.xml": {
+		//                 "SPY":  ["SPY_Fog", …],
+		//                 "PIAF": ["C2.3", …]
+		//               }
+		//             }
+		//           }
+		//
+		//        Les clés sont les chemins RELATIFS, tels que
+		//        LevelsList.json et ScenarioList.json désignent les
+		//        missions. Un objet vide signifie « analysée, aucune
+		//        compétence » ; une mission absente de l'index n'a pas
+		//        été analysée et relève de ?competencies.
+		//
+		//        Voir competencyIndex.php pour le calcul et sa mise à
+		//        jour. Ce point d'entrée reste utile en parallèle de
+		//        ?competencies, qui lui traite les missions que le
+		//        serveur ne connaît pas : celle en cours d'édition, ou
+		//        importée par URL.
+		//
 		//   POST ?competencies     corps JSON :
 		//        {
 		//          "referential": "SPY",       // nom du référentiel
@@ -675,6 +725,80 @@
 
 		private function referentialPath(): string {
 			return defined('SPY_REFERENTIAL_PATH') ? (string) SPY_REFERENTIAL_PATH : self::REFERENTIAL_PATH_DEFAULT;
+		}
+
+		private function competencyIndex(): CompetencyIndex {
+			return new CompetencyIndex(
+				defined('SPY_LEVELS_DIR') ? (string) SPY_LEVELS_DIR : self::LEVELS_DIR_DEFAULT,
+				$this->referentialPath(),
+				defined('SPY_CACHE_DIR')  ? (string) SPY_CACHE_DIR  : self::CACHE_DIR_DEFAULT
+			);
+		}
+
+		/**
+		 * Entretien opportuniste de l'index des compétences.
+		 *
+		 * Appelé au début de CHAQUE requête, quelle qu'elle soit. Le coût
+		 * ordinaire est d'un seul appel à filemtime() : tant que l'index a
+		 * été vérifié il y a moins d'une minute, on repart aussitôt.
+		 *
+		 * Quand une vérification est due, elle est repoussée APRÈS l'envoi
+		 * de la réponse. Le joueur n'attend donc jamais, même la fois où
+		 * l'index doit être entièrement reconstruit.
+		 *
+		 * LIMITE À CONNAÎTRE : fastcgi_finish_request() n'existe que sous
+		 * PHP-FPM. Sous mod_php, le travail a lieu avant que la connexion
+		 * ne soit fermée et le client attend la reconstruction (~300 ms),
+		 * une fois par modification de contenu. Le reste du temps, le coût
+		 * est le même dans les deux cas : un stat().
+		 */
+		private function scheduleIndexMaintenance(): void {
+			$index = $this->competencyIndex();
+			if (!$index->needsCheck()) return;
+
+			// Le travail doit survivre à la fermeture de la connexion.
+			ignore_user_abort(true);
+
+			register_shutdown_function(static function () use ($index) {
+				if (function_exists('fastcgi_finish_request')){
+					fastcgi_finish_request();   // la réponse part maintenant
+				}
+				@set_time_limit(120);
+				try {
+					// Non bloquant : si un autre processus reconstruit
+					// déjà, celui-ci n'a rien à faire.
+					$index->refreshIfStale(false);
+				} catch (Throwable $e) {
+					// La réponse est déjà partie : une exception ici ne
+					// doit produire qu'une ligne de journal.
+					error_log('API SPY (index) : ' . $e->getMessage());
+				}
+			});
+		}
+
+		private function getCompetencyIndex(): void {
+			$this->enforceLimit('index', self::RATELIMIT_GET);
+
+			$index = $this->competencyIndex();
+			$data = $index->read();
+
+			if ($data === null){
+				// Premier appel après une installation : on construit
+				// maintenant, en attendant le verrou si un autre processus
+				// s'en charge. Renvoyer un index vide se lirait « aucune
+				// compétence nulle part », ce qui est pire que 300 ms
+				// d'attente, une seule fois.
+				$index->refreshIfStale(true);
+				$data = $index->read();
+			}
+
+			if ($data === null){
+				$this->_extra_headers['Retry-After'] = '5';
+				$this->response(json_encode(['error' => 'index unavailable']), 503);
+				return;
+			}
+
+			$this->response(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 200);
 		}
 
 		private function getReferentialList(): void {

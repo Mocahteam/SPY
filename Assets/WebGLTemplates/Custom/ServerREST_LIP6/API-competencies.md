@@ -110,6 +110,90 @@ curl -X POST -H 'Content-Type: application/json' --data-binary @body.json \
 
 ---
 
+## `GET ?competencyIndex` — index précalculé
+
+Les compétences d'une mission livrée avec le jeu sont une propriété **fixe du
+fichier** : elles ne dépendent ni du joueur, ni de la partie. Cet index les
+calcule une fois et les sert comme un fichier statique, pour que l'écran-titre
+et l'éditeur de scénarios n'aient plus rien à calculer ni à demander mission
+par mission.
+
+```json
+{
+  "generated": "2026-12-11T10:00:00+01:00",
+  "fingerprint": "322902f9…",
+  "levelCount": 109,
+  "durationMs": 300,
+  "levels": {
+    "Levels/Explorateur/Niveau03.xml": {
+      "SPY":  ["SPY_Fog", "SPY_StepByStep"],
+      "PIAF": ["C2.3", "C2.6"]
+    }
+  }
+}
+```
+
+Les clés sont les chemins **relatifs**, tels que `LevelsList.json` et
+`ScenarioList.json` désignent les missions — pas l'URL absolue, qui contient la
+racine de déploiement et change à chaque version. Le client sait déjà passer de
+l'une à l'autre.
+
+Un objet vide signifie « analysée, aucune compétence ». Une mission **absente**
+de l'index n'a pas été analysée et relève de `?competencies`.
+
+Taille mesurée sur les 109 missions × 4 référentiels : **31 Ko**, soit environ
+2 Ko une fois gzippé — à comparer aux 85 Ko de missions que chaque client
+télécharge déjà au démarrage. Vérifier que le serveur gzippe bien
+`application/json`, sans quoi c'est 31 Ko.
+
+### Mise à jour, sans tâche de fond
+
+La fraîcheur est vérifiée à l'occasion des requêtes ordinaires de l'API,
+quelles qu'elles soient. Trois niveaux, du moins cher au plus cher :
+
+| | Coût | Fréquence |
+|---|---|---|
+| un `filemtime()` sur l'index | ~0 | **chaque requête** |
+| balayage des ~110 fichiers (chemin, taille, date) | ~1 ms | au plus une fois par minute |
+| reconstruction complète | ~300 ms | seulement si l'empreinte a changé |
+
+Mesuré : une requête ordinaire avec index à jour prend **1,0 à 1,5 ms** au
+total, entretien compris.
+
+Le travail est repoussé **après** l'envoi de la réponse
+(`register_shutdown_function` + `fastcgi_finish_request`), donc le joueur
+n'attend jamais, même la fois où l'index est reconstruit.
+
+> `fastcgi_finish_request()` n'existe que sous PHP-FPM. Sous mod_php, le client
+> attend la reconstruction — ~300 ms, une fois par modification de contenu. Le
+> reste du temps le coût est identique : un `stat()`.
+
+**L'empreinte, et pas la date la plus récente.** Restaurer une version
+antérieure d'une mission lui rend une date *ancienne* : un maximum de dates ne
+bougerait pas et l'index resterait faux. L'empreinte est le SHA-256 de la liste
+triée des (chemin, taille, date) de toutes les missions, plus le référentiel —
+changer une règle du référentiel invalide donc l'index entier, ce qui est
+correct.
+
+**Les missions sont trouvées en balayant le répertoire**, pas en lisant
+`LevelsList.json`. Vérifié sur le dépôt : les missions des scénarios sont bien
+incluses dans `LevelsList.json`, mais 9 fichiers présents sur le disque ne
+figurent dans aucune des deux listes. Le balayage couvre les deux manifestes et
+survit à l'ajout d'une mission à un scénario sans mise à jour de l'autre liste.
+
+### Concurrence
+
+En début de cours, 150 clients arrivent en quelques secondes. Trois
+précautions : un verrou exclusif (un seul processus reconstruit), une seconde
+vérification après obtention du verrou (celui qui attendait trouve le travail
+fait), et une écriture atomique par `rename()` (aucun lecteur ne voit un index
+à moitié écrit).
+
+Vérifié : 30 requêtes simultanées sur un index absent → 30 réponses 200,
+30 JSON valides, une seule empreinte, **une seule reconstruction** au journal.
+
+---
+
 ## Configuration
 
 Le chemin du référentiel vaut par défaut
@@ -119,7 +203,21 @@ second exemplaire finirait par diverger. Surchargeable depuis `lib/config.php` :
 
 ```php
 define('SPY_REFERENTIAL_PATH', '/chemin/vers/competenciesReferential.json');
+define('SPY_LEVELS_DIR',       '/chemin/vers/StreamingAssets/Levels');
+define('SPY_CACHE_DIR',        __DIR__ . '/../var/spy-cache');
 ```
+
+Par défaut, les missions sont cherchées dans `../StreamingAssets/Levels` et
+l'index est écrit dans `../../../var/spy-cache`, à côté de `var/spy-ratelimit`.
+Ce répertoire doit être **hors racine web** — l'index est servi par PHP, il n'a
+pas à être joignable directement — et accessible en écriture :
+
+```bash
+mkdir -p var/spy-cache && chown www-data: var/spy-cache && chmod 700 var/spy-cache
+```
+
+S'il ne l'est pas, `?competencyIndex` répond 503 avec un `Retry-After` et
+l'incident est journalisé ; `?competencies` continue de fonctionner.
 
 Plafond de débit dédié : `RATELIMIT_COMP = 2000` par fenêtre de 10 minutes, en
 mode observation comme les autres (il journalise, il ne refuse rien).
@@ -250,9 +348,3 @@ s'analyse en 2,0 ms.
 
 ---
 
-## Côté Unity
-
-Une fois le service en place, `isCompetencyMatchWithLevel` peut rester en local
-(plus rapide, fonctionne hors ligne) ou être remplacée par un appel. Garder les
-deux, c'est garder deux implémentations à synchroniser — ce que la divergence
-des nœuds blancs illustre assez bien.
