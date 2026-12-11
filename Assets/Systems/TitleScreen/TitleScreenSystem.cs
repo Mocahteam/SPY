@@ -1,14 +1,15 @@
-﻿using UnityEngine;
-using FYFY;
-using System.Collections.Generic;
-using UnityEngine.UI;
-using TMPro;
+﻿using FYFY;
 using System;
-using UnityEngine.Events;
-using System.Runtime.InteropServices;
-using UnityEngine.EventSystems;
 using System.Collections;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using TMPro;
+using UnityEngine;
+using UnityEngine.Events;
+using UnityEngine.EventSystems;
 using UnityEngine.Localization.Components;
+using UnityEngine.UI;
+using static Unity.Burst.Intrinsics.X86.Avx;
 
 /// <summary>
 /// Manage main menu to launch a specific mission
@@ -492,14 +493,16 @@ public class TitleScreenSystem : FSystem {
             else
                 levelKeys.Add(gameData.scenarios[keys.scenarioKey].levels[keys.missionNumber]);
 
-            foreach (GameObject comp in f_competencies)
-                if (comp.GetComponent<Competency>().referentialId == currentSettingsValues.values.currentSkillsRepository)
-                    foreach (DataLevel levelKey in levelKeys)
-                        if (gameData.levels.ContainsKey(levelKey.filePath) && UtilityLobby.isCompetencyMatchWithLevel(comp.GetComponent<Competency>(), gameData.levels[levelKey.filePath].OwnerDocument))
-                        {
-                            txt += " - "+Utility.extractLocale(comp.GetComponent<Competency>().id) + "\n";
-                            break;
-                        }
+			foreach (GameObject comp in f_competencies)
+				if (comp.GetComponent<Competency>().referentialId == currentSettingsValues.values.currentSkillsRepository)
+					foreach (DataLevel levelKey in levelKeys)
+						// Matches() renvoie false pour une mission absente de
+						// l'index, ce qui rend le ContainsKey() inutile.
+						if (CompetencyProvider.Matches(levelKey.filePath, comp.GetComponent<Competency>()))
+						{
+							txt += " - " + Utility.extractLocale(comp.GetComponent<Competency>().id) + "\n";
+							break;
+						}
 
             if (txt != "")
                 descDetails.text += txt;

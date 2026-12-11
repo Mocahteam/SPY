@@ -164,10 +164,6 @@ public class ParamCompetenceSystem : FSystem
         yield return null; // Il faut attendre la frame suivante pour être sûr que la famille contenant les Competency soit à jour
 
         FilterCompatibleLevels(false);
-
-#if UNITY_EDITOR
-        DebugLogLevelsCompetencies();
-#endif
     }
 
 	// see ShowAllLevels GameObject
@@ -182,15 +178,15 @@ public class ParamCompetenceSystem : FSystem
 	}
 
 	// see ButtonShowLevels in ParamCompPanel and Filter GameObject (to filter level by name)
-	public void FilterCompatibleLevels(bool nameFiltering) { 
-		// default, select all levels
-		List<XmlNode> selectedLevels = new List<XmlNode>();
-		foreach (KeyValuePair<string, XmlNode> level in gameData.levels)
-			if (level.Key != UtilityLobby.testFromScenarioEditor && level.Key != UtilityLobby.testFromLevelEditor && level.Key != UtilityLobby.testFromUrl) // we don't add new line for tested levels
-				selectedLevels.Add(level.Value);
+	public void FilterCompatibleLevels(bool nameFiltering) {
+        // default, select all levels
+        List<string> selectedLevels = new List<string>();
+        foreach (KeyValuePair<string, XmlNode> level in gameData.levels)
+            if (level.Key != UtilityLobby.testFromScenarioEditor && level.Key != UtilityLobby.testFromLevelEditor && level.Key != UtilityLobby.testFromUrl) // we don't add new line for tested levels
+                selectedLevels.Add(level.Key);
 
-		// now, identify selected competencies
-		string competenciesSelected = "";
+        // now, identify selected competencies
+        string competenciesSelected = "";
 		int nbCompSelected = 0;
 		foreach (GameObject comp in f_UI_competencies)
 		{
@@ -202,8 +198,8 @@ public class ParamCompetenceSystem : FSystem
 				// parse all levels
 				for (int l = selectedLevels.Count - 1; l >= 0; l--)
 				{
-					if (!UtilityLobby.isCompetencyMatchWithLevel(competency, selectedLevels[l].OwnerDocument))
-						selectedLevels.RemoveAt(l);
+                    if (!CompetencyProvider.Matches(selectedLevels[l], competency))
+                        selectedLevels.RemoveAt(l);
 				}
 				if (competenciesSelected != "")
 					competenciesSelected += "; ";
@@ -248,34 +244,29 @@ public class ParamCompetenceSystem : FSystem
 			addToScenario.interactable = false;
 			// Instanciate one button for each level
 			List<GameObject> sortedLevels = new List<GameObject>();
-			foreach (XmlNode level in selectedLevels)
-			{
-				foreach (string levelName in gameData.levels.Keys)
-					if (gameData.levels[levelName] == level)
-					{
-						string currentName = Utility.extractFileName(levelName);
-						if (currentName.ToLower().Contains(namefilter))
-						{
-							GameObject compatibleLevel = GameObject.Instantiate(levelCompatiblePrefab);
-							compatibleLevel.GetComponentInChildren<TMP_Text>().text = currentName;
-							int i = 0;
-							while (i < sortedLevels.Count)
-							{
-								if (String.Compare(currentName, sortedLevels[i].GetComponentInChildren<TMP_Text>().text) == -1)
-								{
-									sortedLevels.Insert(i, compatibleLevel);
-									break;
-								}
-								i++;
-							}
-							if (i == sortedLevels.Count)
-								sortedLevels.Add(compatibleLevel);
-						}
-						break;
-					}
-			}
-			// Add buttons to UI
-			foreach (GameObject level in sortedLevels)
+            foreach (string levelName in selectedLevels)
+            {
+                string currentName = Utility.extractFileName(levelName);
+                if (currentName.ToLower().Contains(namefilter))
+                {
+                    GameObject compatibleLevel = GameObject.Instantiate(levelCompatiblePrefab);
+                    compatibleLevel.GetComponentInChildren<TMP_Text>().text = currentName;
+                    int i = 0;
+                    while (i < sortedLevels.Count)
+                    {
+                        if (String.Compare(currentName, sortedLevels[i].GetComponentInChildren<TMP_Text>().text) == -1)
+                        {
+                            sortedLevels.Insert(i, compatibleLevel);
+                            break;
+                        }
+                        i++;
+                    }
+                    if (i == sortedLevels.Count)
+                        sortedLevels.Add(compatibleLevel);
+                }
+            }
+            // Add buttons to UI
+            foreach (GameObject level in sortedLevels)
 			{
 				level.transform.SetParent(contentListOfCompatibleLevel.transform, false);
 				GameObjectManager.bind(level);
@@ -465,12 +456,12 @@ public class ParamCompetenceSystem : FSystem
 				// Display competencies
 				contentInfo.text += "\n<b>" + Utility.GetLocalizedString("IdentifiedSkills") + "</b>\n";
 				txt = "";
-				foreach (GameObject comp in f_UI_competencies)
-				{
-					if (UtilityLobby.isCompetencyMatchWithLevel(comp.GetComponent<Competency>(), levelSelected.OwnerDocument))
-						txt += "\t" + comp.GetComponent<Competency>().GetComponentInChildren<TMP_Text>().text + "\n";
-				}
-				if (txt != "")
+                foreach (GameObject comp in f_UI_competencies)
+                {
+                    if (CompetencyProvider.Matches(absolutePath, comp.GetComponent<Competency>()))
+                        txt += "\t" + comp.GetComponent<Competency>().GetComponentInChildren<TMP_Text>().text + "\n";
+                }
+                if (txt != "")
 					contentInfo.text += txt;
 				else
 					contentInfo.text += "\t" + Utility.GetLocalizedString("NoSkillsIdentified") + "\n";
@@ -648,35 +639,4 @@ public class ParamCompetenceSystem : FSystem
 		gameData.levelToLoad = 0;
 		GameObjectManager.addComponent<AskToLoadScene>(MainLoop.instance.gameObject, new { sceneName = "MainScene" });
 	}
-
-#if UNITY_EDITOR
-    private void DebugLogLevelsCompetencies()
-    {
-		// select all levels
-		List<XmlNode> selectedLevels = new List<XmlNode>();
-		foreach (KeyValuePair<string, XmlNode> level in gameData.levels)
-			if (level.Key != UtilityLobby.testFromScenarioEditor && level.Key != UtilityLobby.testFromLevelEditor && level.Key != UtilityLobby.testFromUrl) // we don't add new line for tested levels
-				selectedLevels.Add(level.Value);
-
-		// export all competency id
-		string csvExport = "";
-		for (int c = 0; c < f_UI_competencies.Count; c++)
-			csvExport += "\t" + Utility.extractLocale(f_UI_competencies.getAt(c).GetComponent<Competency>().id);
-		csvExport += "\n";
-		// parse all levels
-		foreach (KeyValuePair<string, XmlNode> level in gameData.levels)
-		{
-			if (level.Key != UtilityLobby.testFromScenarioEditor && level.Key != UtilityLobby.testFromLevelEditor && level.Key != UtilityLobby.testFromUrl) // we don't export competencies for tested levels
-			{
-				csvExport += Utility.extractFileName(level.Key);
-				// check all competencies
-				for (int c = 0; c < f_UI_competencies.Count; c++)
-					csvExport += "\t"+(UtilityLobby.isCompetencyMatchWithLevel(f_UI_competencies.getAt(c).GetComponent<Competency>(), level.Value.OwnerDocument) ? "1" : "0");
-			}
-			csvExport += "\n";
-		}
-		if (csvExport != "")
-			File.WriteAllText("exportAssociationMissions"+ f_UI_competencies.First().GetComponent<Competency>().referentialName+"Ref.txt", csvExport);
-	}
-#endif
 }

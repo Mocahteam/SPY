@@ -5,8 +5,13 @@
  * =====================================================================
  *
  *  POST  (corps JSON)          sauvegarde la progression d'un joueur
+ *  POST  ?competencies (corps JSON)         à partir du code xml d'une
+ *     mission, d'un nom de réréfentiel et d'une langue (optionnel),
+ *     renvoie la liste des compétences de cette mission pour ce référentiel
  *  GET   ?idSession=XXXX       relit la progression d'un joueur
  *  GET   ?scenarioList         liste des scénarios publiés
+ *  GET   ?referentialList      liste des référentiels disponibles
+ *  GET   ?competencyIndex      analyse pré-calculée des compétences de chaque mission
  *  GET   ?file=<url>           proxy de téléchargement (niveaux, images, sons)
  *
  * ---------------------------------------------------------------------
@@ -48,8 +53,6 @@
  *     - CURLOPT_PROTOCOLS_STR si disponible (l'autre est déprécié)
  *     - identifiants dans l'URL rejetés
  *     - redirections relatives résolues puis revalidées
- *
- *  Configuration : voir config.sample.php
  * ===================================================================== */
 
 	require_once "rest.php";

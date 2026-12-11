@@ -173,8 +173,15 @@ public class ConnexionManager : FSystem
 			string referentialsPath = new Uri(Application.streamingAssetsPath + "/Competencies/competenciesReferential.json").AbsoluteUri;
 			yield return GetCompetenciesWebRequest(referentialsPath);
 		}
-		// wait level loading
-		yield return WaitLoadingData();
+        // Index précalculé des compétences par mission.
+        if (!CompetencyProvider.IndexLoaded)
+        {
+            webGL_fileToLoad++;
+            MainLoop.instance.StartCoroutine(LoadCompetencyIndex());
+        }
+
+        // wait level loading
+        yield return WaitLoadingData();
         // Activation du MainPanel
         RightPanel.transform.parent.gameObject.SetActive(true);
         // affectation du loadingscreen au RightPanel
@@ -271,8 +278,17 @@ public class ConnexionManager : FSystem
             cinematicPlayed = true;
         }
 	}
+    private IEnumerator LoadCompetencyIndex()
+    {
+        yield return CompetencyProvider.LoadIndex();
+        // Succès OU échec : on incrémente dans les deux cas. Contrairement
+        // aux autres chargements, celui-ci ne doit pas réessayer
+        // indéfiniment ni bloquer le démarrage : si l'index manque, tout
+        // retombe sur CompetencyProvider.Analyse(), plus lent mais correct.
+        webGL_fileLoaded++;
+    }
 
-	private IEnumerator GetScenarioWebRequest()
+    private IEnumerator GetScenarioWebRequest()
     {
         string uri = new Uri(Application.streamingAssetsPath + "/WebGlData/ScenarioList.json").AbsoluteUri;
         while (true)
@@ -661,7 +677,7 @@ public class ConnexionManager : FSystem
 					{
 						string[] stringSeparators = new string[] { "#SEP#" };
 						string[] tokens = www.downloadHandler.text.Split(stringSeparators, StringSplitOptions.None);
-						if (tokens.Length != 9)
+						if (tokens.Length != 7)
 						{
 							// Session corrupted, ask to enter a new session code.
 							localCallback = null;
